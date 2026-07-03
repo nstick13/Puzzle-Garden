@@ -13,8 +13,52 @@ struct CellCoord: Hashable {
     let col: Int
 }
 
+/// Holds the in-progress game across navigation so backing out of GameView (to check
+/// the garden, say) never discards the board. The timer already pauses off-screen via
+/// GameView's onDisappear; this keeps the state itself alive for Home's Resume button.
+/// In-memory only: an app relaunch starts fresh.
 @Observable
-final class GameState {
+final class GameSession {
+    static let shared = GameSession()
+
+    private(set) var game: GameState?
+    private(set) var isDaily = false
+    /// The calendar day a daily session was started, so a stale daily from
+    /// yesterday is never resumed as today's.
+    private(set) var dailyDate: String?
+
+    /// The game worth resuming: started, not yet solved (and, for dailies, still today's).
+    var resumable: GameState? {
+        guard let game, !game.isSolved else { return nil }
+        if isDaily && dailyDate != PlayerData.todayString() { return nil }
+        return game
+    }
+
+    /// Begin a fresh session, replacing (and stopping) any previous one.
+    func start(puzzle: Puzzle, isDaily: Bool) -> GameState {
+        game?.stopTimer()
+        let g = GameState(puzzle: puzzle)
+        game = g
+        self.isDaily = isDaily
+        dailyDate = isDaily ? PlayerData.todayString() : nil
+        return g
+    }
+
+    /// Swap in a new game mid-session ("Next Puzzle" in Free Play).
+    func replace(_ g: GameState) {
+        game?.stopTimer()
+        game = g
+    }
+
+    /// The session is over (won and dismissed) — nothing left to resume.
+    func end() {
+        game?.stopTimer()
+        game = nil
+    }
+}
+
+@Observable
+final class GameState: Identifiable, Hashable {
     let puzzle: Puzzle
     var cellStates: [[CellState]]
     var conflicts: Set<CellCoord> = []
@@ -133,6 +177,10 @@ final class GameState {
         }
         conflicts = bad
     }
+
+    // Identity-based Hashable so GameState can drive navigationDestination(item:).
+    static func == (lhs: GameState, rhs: GameState) -> Bool { lhs === rhs }
+    func hash(into hasher: inout Hasher) { hasher.combine(ObjectIdentifier(self)) }
 
     private func checkWin() {
         let n = puzzle.size

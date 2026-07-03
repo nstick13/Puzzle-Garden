@@ -13,8 +13,10 @@ struct GameView: View {
     let isDaily: Bool
     var playerData: PlayerData
 
-    init(puzzle: Puzzle, isDaily: Bool = false, playerData: PlayerData) {
-        _game = State(initialValue: GameState(puzzle: puzzle))
+    /// Takes an existing GameState (owned by `GameSession`) so an in-progress board
+    /// survives back-navigation and can be resumed from Home.
+    init(game: GameState, isDaily: Bool = false, playerData: PlayerData) {
+        _game = State(initialValue: game)
         self.isDaily = isDaily
         self.playerData = playerData
     }
@@ -252,7 +254,10 @@ struct GameView: View {
                 VStack(spacing: 10) {
                     if isDaily {
                         // Daily is one-per-day — just return to the garden/home.
-                        Button { dismiss() } label: {
+                        Button {
+                            GameSession.shared.end()
+                            dismiss()
+                        } label: {
                             primaryButtonLabel(Text("Continue"))
                         }
                     } else {
@@ -270,7 +275,10 @@ struct GameView: View {
                         }
                         .disabled(isLoadingNext)
 
-                        Button { dismiss() } label: {
+                        Button {
+                            GameSession.shared.end()
+                            dismiss()
+                        } label: {
                             secondaryButtonLabel(Text("Back to Home"))
                         }
                     }
@@ -360,6 +368,7 @@ struct GameView: View {
         wireWin(next)
         shareImage = nil
         game = next
+        GameSession.shared.replace(next)   // keep Home's Resume pointing at the live board
         game.startTimer()
     }
 
@@ -435,5 +444,5 @@ private struct ShakeModifier: ViewModifier, Animatable {
     var solution = empty
     _ = QueensSolver.solve(&solution, regions)
     let puzzle   = Puzzle(grid: empty, regions: regions, solution: solution, difficulty: .five)
-    return NavigationStack { GameView(puzzle: puzzle, playerData: PlayerData.shared) }
+    return NavigationStack { GameView(game: GameState(puzzle: puzzle), playerData: PlayerData.shared) }
 }

@@ -231,11 +231,10 @@ plant→bed→area→world structure and camera.
    win overlay (only fires on *beating* an existing best — first solve sets the bar quietly);
    per-area bed-name pools (`GardenArea.bedNames`, auto-renames existing saves via
    `refreshBedNames`); sun y-floor keeps it clear of the Dynamic Island.
-2. **Never lose a game in progress (tester pain, correctness-tier).** GameView rides Home's
-   NavigationStack so a tab-switch to the garden already keeps the board, BUT the timer keeps
-   counting and backing out discards the session. Fix: pause the timer when GameView loses
-   foreground (tab switch / background), and offer **Resume** on Home instead of silently
-   discarding an in-progress puzzle. Checking your garden mid-solve must be free.
+2. ✅ **Never lose a game in progress (DONE 2026-07-03, user-verified).** `GameSession`
+   singleton owns the live `GameState`; Home shows a Resume card (with paused time), Today's
+   Puzzle resumes an underway daily instead of resetting, win dismissal ends the session, and
+   stale dailies from a previous day are never offered. Checking your garden mid-solve is free.
 3. **Desire loop:** post-win **seed choice** (offer 3, occasional rare with shimmer — replaces
    blind auto-award in `awardCollectible`); **Herbarium** collection journal (earned = painted,
    unearned = sketch silhouette; per area); **décor placement** (earned at bed/area milestones
