@@ -82,6 +82,18 @@ final class GameState {
         cellStates[coord.row][coord.col] = .marked
     }
 
+    /// Start over on the same board: clears every mark and flower. The timer keeps
+    /// counting — it's the same attempt, so a restart can't be used to farm fast times.
+    func clearBoard() {
+        guard !isSolved else { return }
+        cellStates = Array(
+            repeating: Array(repeating: .empty, count: puzzle.size),
+            count: puzzle.size
+        )
+        conflicts = []
+        correctPlacement = nil
+    }
+
     // MARK: - Internal
 
     private func checkWrongPlacement(_ coord: CellCoord) {

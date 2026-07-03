@@ -140,6 +140,9 @@ final class PlayerData {
     private(set) var celebratedSetIDs: Set<String>
 
     var lastAwardedPlant: Plant?
+    /// True when the most recent solve beat an existing best time for its size.
+    /// Session-only (not persisted); read by the win overlay.
+    private(set) var lastSolveWasPersonalBest = false
 
     private static let gardenColumns = 6
 
@@ -208,8 +211,14 @@ final class PlayerData {
 
         stats.totalSolved += 1
 
+        // A "personal best" means beating a time you already had — the first solve
+        // of a size sets the bar quietly rather than celebrating by default.
+        lastSolveWasPersonalBest = false
         if let best = stats.bestTimes[difficulty] {
-            if solveTime < best { stats.bestTimes[difficulty] = solveTime }
+            if solveTime < best {
+                stats.bestTimes[difficulty] = solveTime
+                lastSolveWasPersonalBest = true
+            }
         } else {
             stats.bestTimes[difficulty] = solveTime
         }

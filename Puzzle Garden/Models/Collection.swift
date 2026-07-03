@@ -132,14 +132,14 @@ struct GardenPackage: CollectionPackage {
     let ambient = AmbientConfig(hasSun: true, hasBreeze: true, critter: "cat")
     let setCapacity = 5
 
-    private let bedNames = [
-        "Wildflower bed", "Herb corner", "Flower patch",
-        "Orchard row", "Rose arbor", "Berry hedge",
-    ]
-
+    /// Bed names come from the owning area (Meadow beds get meadow names). Beds past
+    /// the last area's capacity cycle its names with a numeral.
     func displayName(forSetIndex index: Int) -> String {
-        let name = bedNames[index % bedNames.count]
-        let cycle = index / bedNames.count
+        let k = areaIndex(forBedIndex: index)
+        let names = areas[k].bedNames
+        let local = index - areaStartIndex(k)
+        let name = names[local % names.count]
+        let cycle = local / names.count
         return cycle == 0 ? name : "\(name) \(cycle + 1)"
     }
 
@@ -168,6 +168,7 @@ struct GardenPackage: CollectionPackage {
     let areas: [GardenArea] = [
         GardenArea(
             id: "flowerbeds", displayName: "Flowerbeds", systemIcon: "camera.macro", bedCount: 3,
+            bedNames: ["Wildflower bed", "Herb corner", "Flower patch"],
             scenery: AreaScenery(grassTopHex: "#BCD892", grassBottomHex: "#9EC576",
                                  fenceHex: "#F2E9CF", shrubHex: "#739E57"),
             pools: [.sprig: PlantAsset.easy, .bloom: PlantAsset.medium, .specimen: PlantAsset.hard],
@@ -175,6 +176,7 @@ struct GardenPackage: CollectionPackage {
         ),
         GardenArea(
             id: "orchard", displayName: "Orchard", systemIcon: "tree.fill", bedCount: 3,
+            bedNames: ["Orchard row", "Apple corner", "Blossom walk"],
             scenery: AreaScenery(grassTopHex: "#AEC97E", grassBottomHex: "#8EB35E",
                                  fenceHex: "#EAD9B0", shrubHex: "#6E9A4A"),
             pools: [.sprig: PlantAsset.easy, .bloom: PlantAsset.hard, .specimen: PlantAsset.hard],
@@ -182,6 +184,7 @@ struct GardenPackage: CollectionPackage {
         ),
         GardenArea(
             id: "pond", displayName: "Lily Pond", systemIcon: "drop.fill", bedCount: 3,
+            bedNames: ["Lily shallows", "Reed bank", "Willow edge"],
             scenery: AreaScenery(grassTopHex: "#AFD0A6", grassBottomHex: "#8FC0A0",
                                  fenceHex: "#E6EAD0", shrubHex: "#5FA07A"),
             pools: [.sprig: PlantAsset.easy, .bloom: PlantAsset.medium, .specimen: PlantAsset.medium],
@@ -189,6 +192,7 @@ struct GardenPackage: CollectionPackage {
         ),
         GardenArea(
             id: "meadow", displayName: "Meadow", systemIcon: "sun.max.fill", bedCount: 3,
+            bedNames: ["Poppy hollow", "Daisy rise", "Buttercup run"],
             scenery: AreaScenery(grassTopHex: "#C8E08C", grassBottomHex: "#ACD06A",
                                  fenceHex: "#F4E8C8", shrubHex: "#7FA84E"),
             // First area on the painted-art pipeline (ART_PIPELINE.md): stateful
@@ -239,6 +243,8 @@ struct GardenArea: Identifiable {
     let displayName: String
     let systemIcon: String
     let bedCount: Int
+    /// Bed display names for this area, in fill order (cycled with a numeral if exceeded).
+    let bedNames: [String]
     let scenery: AreaScenery
     let pools: [CollectibleTier: [String]]
     let emojiPools: [CollectibleTier: [String]]

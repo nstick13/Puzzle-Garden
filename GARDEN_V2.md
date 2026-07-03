@@ -226,12 +226,11 @@ plant→bed→area→world structure and camera.
 
 ## Next up (priority order — merged with beta-tester feedback 2026-07-03)
 
-1. **Quick wins (small, ship as one batch):**
-   - **Restart / clear-board button** in GameView (tester ask; no reset API in `GameState` yet).
-   - **"New personal best!" moment** in the win overlay — `recordSolve` already knows when
-     `bestTimes` improves; surface it (badge + haptic + copy), don't let a PB pass silently.
-   - Per-area bed-name pools (Meadow currently shows "Orchard row 2").
-   - Clamp the sun's x away from the Dynamic Island at midday.
+1. ✅ **Quick wins (DONE 2026-07-03):** restart/clear-board button (header ↺ + confirm dialog;
+   timer keeps counting so restarts can't farm PBs); "New personal best!" trophy banner in the
+   win overlay (only fires on *beating* an existing best — first solve sets the bar quietly);
+   per-area bed-name pools (`GardenArea.bedNames`, auto-renames existing saves via
+   `refreshBedNames`); sun y-floor keeps it clear of the Dynamic Island.
 2. **Never lose a game in progress (tester pain, correctness-tier).** GameView rides Home's
    NavigationStack so a tab-switch to the garden already keeps the board, BUT the timer keeps
    counting and backing out discards the session. Fix: pause the timer when GameView loses

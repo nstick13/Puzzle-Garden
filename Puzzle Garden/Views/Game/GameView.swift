@@ -5,6 +5,7 @@ struct GameView: View {
     @State private var conflictTrigger = false   // drives shake animation
     @State private var shareImage: UIImage?
     @State private var isLoadingNext = false      // generating the next Free Play puzzle
+    @State private var confirmClear = false
     @AppStorage("showRules") private var showRules = true
 
     @Environment(\.dismiss) private var dismiss
@@ -95,6 +96,24 @@ struct GameView: View {
                 .foregroundStyle(Color(red: 0.30, green: 0.22, blue: 0.14))
 
             Spacer()
+
+            Button {
+                confirmClear = true
+            } label: {
+                Image(systemName: "arrow.counterclockwise")
+                    .font(.system(size: 14))
+                    .foregroundStyle(Color(red: 0.45, green: 0.35, blue: 0.25))
+            }
+            .disabled(game.isSolved)
+            .confirmationDialog("Start this puzzle over?", isPresented: $confirmClear, titleVisibility: .visible) {
+                Button("Clear the board", role: .destructive) {
+                    withAnimation(.easeInOut(duration: 0.25)) { game.clearBoard() }
+                    HapticsManager.shared.hapticDigMark()
+                }
+                Button("Keep going", role: .cancel) {}
+            } message: {
+                Text("Marks and flowers are cleared. The timer keeps going.")
+            }
 
             Button {
                 withAnimation(.easeInOut(duration: 0.2)) { showRules.toggle() }
@@ -198,6 +217,21 @@ struct GameView: View {
                         Capsule()
                             .fill(Color(red: 0.72, green: 0.55, blue: 0.35).opacity(0.15))
                     )
+
+                if playerData.lastSolveWasPersonalBest {
+                    HStack(spacing: 6) {
+                        Image(systemName: "trophy.fill")
+                        Text("New personal best!")
+                    }
+                    .font(.system(.subheadline, design: .rounded).bold())
+                    .foregroundStyle(Color(red: 0.55, green: 0.40, blue: 0.10))
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 8)
+                    .background(
+                        Capsule().fill(Color(red: 0.98, green: 0.80, blue: 0.30).opacity(0.30))
+                    )
+                    .transition(.scale.combined(with: .opacity))
+                }
 
                 if let plant = playerData.lastAwardedPlant {
                     HStack(spacing: 8) {

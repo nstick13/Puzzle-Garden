@@ -174,8 +174,10 @@ private struct GardenWorldCanvas: View {
                             .offset(x: 9, y: -5).blur(radius: 1)
                     }
                 }
+                // The y floor keeps the sun riding below the Dynamic Island / status
+                // bar instead of hiding behind it at midday.
                 .position(x: s.width * sky.celestialPosition.x,
-                          y: skyH * min(max(sky.celestialPosition.y, 0.25), 0.85))
+                          y: skyH * min(max(sky.celestialPosition.y, 0.58), 0.88))
 
                 // Distant hills: slowest layer.
                 Image("meadow_layer_hills")
