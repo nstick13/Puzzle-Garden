@@ -258,10 +258,11 @@ plant→bed→area→world structure and camera.
    chases quality; growth stays calendar-gated. Mastery axis (time medals, flawless solves,
    10×10 drops) absorbs the rest. Copy must never read as an energy system — play is unlimited,
    only the reward cadence is paced ("your garden is well watered 🌿 — next seed: 3 wins").
-6. **Hard mode (user-confirmed with tester):** settings/per-game toggle that disables mistake
-   feedback (no conflict shake/flags) — you find out when the board doesn't resolve, sudoku-style.
-   Frame it cheekily ("Thorns mode"?). Keep the no-guess *generation* promise — hard mode changes
-   feedback, never fairness. Pairs naturally with the restart button from (1).
+6. ✅ **Hard mode (DONE 2026-07-03):** "Thorns mode" toggle in Settings › Challenge — hides all
+   solution-based feedback (wrong-✗, shake, correct-pop; placement sound is identical either
+   way so audio can't leak correctness). Generation fairness untouched. Also shipped in this
+   batch: spoiler-free daily share text (time + streak, no grid — HANDOFF backlog #1) and a
+   turf-seam softening wash on WorldGround.
 7. **Pause delight (user + tester):** a small fun visual on the pause overlay — the cat wanders
    in, curls up, and naps until you resume. Cheap, on-brand, rides with any batch.
 8. **Light & moments:** scene-wide time-of-day color grade over all layers; particles (pollen

@@ -7,6 +7,9 @@ struct GameView: View {
     @State private var isLoadingNext = false      // generating the next Free Play puzzle
     @State private var confirmClear = false
     @AppStorage("showRules") private var showRules = true
+    // Thorns mode: hide solution-based feedback (wrong-✗, shake, correct-pop).
+    // Generation fairness is untouched — every board stays no-guess solvable.
+    @AppStorage("hardMode") private var hardMode = false
 
     @Environment(\.dismiss) private var dismiss
 
@@ -79,10 +82,10 @@ struct GameView: View {
             shareImage = ShareCardView(puzzle: game.puzzle, elapsedSeconds: game.elapsedSeconds).rendered()
         }
         .onChange(of: game.wrongPlacement) { _, _ in
-            triggerShake()
+            if !hardMode { triggerShake() }
         }
         .onChange(of: game.correctPlacement) { _, newValue in
-            if newValue != nil {
+            if newValue != nil && !hardMode {
                 SoundManager.shared.playFlowerPlaced()
                 HapticsManager.shared.hapticFlowerPlaced()
             }
@@ -173,15 +176,24 @@ struct GameView: View {
                             state:      game.cellStates[row][col],
                             regionID:   game.puzzle.regions[row][col],
                             isConflict: game.conflicts.contains(coord),
-                            isCorrect:  isFlower ? game.puzzle.solution[row][col] == 1 : nil,
+                            isCorrect:  (isFlower && !hardMode) ? game.puzzle.solution[row][col] == 1 : nil,
                             size:       cellSize,
-                            popAnimation: game.correctPlacement == coord
+                            popAnimation: !hardMode && game.correctPlacement == coord
                         )
                         // Double tap = guess (plant a flower). Single tap = rule the
                         // square out. The count:2 gesture is declared first so SwiftUI
                         // waits out the double-tap window before firing a single tap —
                         // two slow taps stay two single taps, never a guess.
-                        .onTapGesture(count: 2) { game.guess(coord) }
+                        .onTapGesture(count: 2) {
+                            let willPlace = game.cellStates[row][col] != .flower
+                            game.guess(coord)
+                            // Thorns mode: identical feedback for every placement,
+                            // so sound can't leak whether the guess was right.
+                            if hardMode && willPlace && !game.isSolved {
+                                SoundManager.shared.playFlowerPlaced()
+                                HapticsManager.shared.hapticFlowerPlaced()
+                            }
+                        }
                         .onTapGesture(count: 1) {
                             let wasEmpty = game.cellStates[row][col] == .empty
                             game.toggleMark(coord)
@@ -297,6 +309,14 @@ struct GameView: View {
     // MARK: - Share text
 
     private var shareText: String {
+        // Daily share is spoiler-free (everyone plays the same board): time + streak
+        // only, Wordle-style — never the solution grid.
+        if isDaily {
+            var text = "Puzzle Garden — Daily \(PlayerData.todayString())\n☀️ Solved in \(timeString)"
+            let streak = playerData.stats.currentStreak
+            if streak > 1 { text += " · 🔥 \(streak)-day streak" }
+            return text
+        }
         let n = game.puzzle.size
         var rows: [String] = []
         for r in 0..<n {
@@ -307,10 +327,7 @@ struct GameView: View {
             rows.append(line)
         }
         let grid = rows.joined(separator: "\n")
-        let label = isDaily
-            ? "Puzzle Garden — Daily \(PlayerData.todayString())"
-            : "Puzzle Garden — \(game.puzzle.difficulty.label)"
-        return "\(grid)\n\(label)"
+        return "\(grid)\nPuzzle Garden — \(game.puzzle.difficulty.label)"
     }
 
     // MARK: - Drag gesture

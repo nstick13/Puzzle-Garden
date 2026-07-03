@@ -28,6 +28,9 @@ struct WorldGround: View {
             }
             .frame(width: w, height: geo.size.height, alignment: .top)
             .clipped()
+            // A whisper of uniform green compresses tile-to-tile value differences
+            // so the remaining seams read as meadow variation, not a grid.
+            .overlay(Color(hexString: "#9DBE62").opacity(0.10))
         }
         .accessibilityHidden(true)
     }

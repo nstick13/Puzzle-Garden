@@ -3,6 +3,7 @@ import SwiftUI
 struct SettingsView: View {
     @AppStorage("soundEnabled") private var soundEnabled = true
     @AppStorage("hapticsEnabled") private var hapticsEnabled = true
+    @AppStorage("hardMode") private var hardMode = false
 
     private let warmGreen = Color(red: 0.353, green: 0.478, blue: 0.235)
     private let bg = Color(red: 0.961, green: 0.941, blue: 0.910)
@@ -27,6 +28,21 @@ struct SettingsView: View {
                 } header: {
                     Text("Feedback")
                         .font(.system(.footnote, design: .rounded))
+                }
+                .listRowBackground(Color(red: 0.98, green: 0.97, blue: 0.95))
+
+                Section {
+                    Toggle(isOn: $hardMode) {
+                        Label("Thorns mode", systemImage: "exclamationmark.triangle.fill")
+                            .foregroundStyle(Color(red: 0.30, green: 0.22, blue: 0.14))
+                    }
+                    .tint(warmGreen)
+                } header: {
+                    Text("Challenge")
+                        .font(.system(.footnote, design: .rounded))
+                } footer: {
+                    Text("No mistake hints — wrong flowers aren't flagged. You'll find out when the garden doesn't bloom. Every puzzle is still solvable without guessing.")
+                        .font(.system(.caption, design: .rounded))
                 }
                 .listRowBackground(Color(red: 0.98, green: 0.97, blue: 0.95))
 
