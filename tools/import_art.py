@@ -33,13 +33,13 @@ XCASSETS = REPO / "Puzzle Garden" / "Assets.xcassets"
 
 # Max output pixel size (longest edge). Painted art downscales well; these leave
 # ~2x headroom over the largest on-screen render so zoom stays crisp.
-MAX_PX = {"plant": 384, "decor": 512, "layer": 2048}
+MAX_PX = {"plant": 384, "decor": 512, "layer": 2048, "vignette": 768}
 TRIM_PAD = 6          # transparent padding kept around trimmed cutouts
 ALPHA_NOISE = 8       # alpha <= this counts as "empty" when trimming/slicing
 STATES = ("seed", "growing", "complete")
 
 NAME_RE = re.compile(
-    r"^(?P<area>[a-z]+)_(?P<kind>layer|plant|decor)_(?P<rest>[a-z0-9_]+)$"
+    r"^(?P<area>[a-z]+)_(?P<kind>layer|plant|decor|vignette)_(?P<rest>[a-z0-9_]+)$"
 )
 
 
