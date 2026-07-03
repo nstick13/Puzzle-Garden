@@ -246,21 +246,30 @@ plant→bed→area→world structure and camera.
    No currency — direct choice rewards only (cozy, no economy balancing).
    (Also answers the tester's "is rearranging all I can do?" — placement, choice, and
    collection-hunting become the garden verbs.)
-4. **Hard mode (user-confirmed with tester):** settings/per-game toggle that disables mistake
+4. **Garden onboarding + persistent help (user, 2026-07-03).** Nothing currently explains how
+   the garden works. Build a **first-open garden walkthrough** (gentle, 3–4 beats over the live
+   scene: solve → plant; seeds grow one step per day you return; beds bloom into areas; tap to
+   rearrange / place décor) that then **stays available as a "?" help button** in the garden HUD.
+   Ship alongside (3) so it teaches the final verbs once — seed choice, herbarium, décor — and
+   keep wilting copy warm ("it perks up when you return", never a threat). Distinct from the app
+   onboarding pages: this lives in the garden, over the real garden.
+5. **Reward pacing — watering can (user-confirmed 2026-07-03, BUILD with/right after (3)).**
+   Paces the garden for intense players (the 350-games tester) without limiting play: first win
+   of the day = instant seed choice; further wins fill a visible **watering-can meter** (3 wins,
+   then 5, capped) toward the next choice; rare odds rise with same-day wins (pity) so grinding
+   chases quality; growth stays calendar-gated. Mastery axis (time medals, flawless solves,
+   10×10 drops) absorbs the rest. Copy must never read as an energy system — play is unlimited,
+   only the reward cadence is paced ("your garden is well watered 🌿 — next seed: 3 wins").
+6. **Hard mode (user-confirmed with tester):** settings/per-game toggle that disables mistake
    feedback (no conflict shake/flags) — you find out when the board doesn't resolve, sudoku-style.
    Frame it cheekily ("Thorns mode"?). Keep the no-guess *generation* promise — hard mode changes
    feedback, never fairness. Pairs naturally with the restart button from (1).
-5. **Pause delight (user + tester):** a small fun visual on the pause overlay — the cat wanders
+7. **Pause delight (user + tester):** a small fun visual on the pause overlay — the cat wanders
    in, curls up, and naps until you resume. Cheap, on-brand, rides with any batch.
-6. **Reward pacing (design agreed, not specced):** first win of the day = guaranteed seed choice;
-   further wins fill a visible watering-can meter (3 wins, then 5, capped) toward the next
-   choice; rare odds rise with same-day wins (pity). Growth stays calendar-gated. Mastery axis
-   (time medals, flawless solves, 10×10 drops) absorbs power users. Copy must never read as an
-   energy system — play is unlimited, only the garden reward cadence is paced.
-7. **Light & moments:** scene-wide time-of-day color grade over all layers; particles (pollen
+8. **Light & moments:** scene-wide time-of-day color grade over all layers; particles (pollen
    midday, fireflies at night); choreographed planting / bloom / area-unlock moments
    (1–2s, skippable, Reduce-Motion-safe).
-8. **Remaining area kits + map polish:** Flowerbeds, Orchard, Lily Pond kits (themed plants
+9. **Remaining area kits + map polish:** Flowerbeds, Orchard, Lily Pond kits (themed plants
    ×3 states + scenery bands + **map vignette**), migrate legacy-art plants, faint turf seams.
 
 Tester question answered by design (no backlog item): plants grow to a fixed `.complete` state
