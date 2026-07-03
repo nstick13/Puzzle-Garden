@@ -2,61 +2,35 @@ import SwiftUI
 
 // MARK: - World ground (the lush map everything sits on)
 //
-// A rolling meadow with soft hills and scattered storybook scenery, so the
-// zoomed-out view is a place worth looking at — not a menu with a backdrop.
+// The painted meadow turf (ART_PIPELINE.md kit), tiled to cover the world canvas.
+// Alternate rows are mirrored so the tile seams read as natural variation.
 
 struct WorldGround: View {
+    /// meadow_layer_ground imageset aspect (1672×941).
+    private static let groundAspect: CGFloat = 941.0 / 1672.0
+
     var body: some View {
         GeometryReader { geo in
             let w = geo.size.width
-            let h = geo.size.height
-            ZStack {
-                // Base meadow.
-                LinearGradient(
-                    colors: [Color(hexString: "#CFE6A6"), Color(hexString: "#A9D079"), Color(hexString: "#8FBE63")],
-                    startPoint: .top, endPoint: .bottom
-                )
-
-                // Soft rolling hills — big translucent ellipses in varied greens.
-                ForEach(Array(Self.hills.enumerated()), id: \.offset) { _, hill in
-                    Ellipse()
-                        .fill(Color(hexString: hill.hex).opacity(0.55))
-                        .frame(width: w * hill.size.width, height: h * hill.size.height)
-                        .position(x: w * hill.at.x, y: h * hill.at.y)
-                        .blur(radius: 18)
-                }
-
-                // Scattered ambient scenery (fixed, deterministic).
-                ForEach(Array(Self.scenery.enumerated()), id: \.offset) { _, item in
-                    item.view
-                        .position(x: w * item.at.x, y: h * item.at.y)
+            let tileH = w * Self.groundAspect
+            let count = Int(ceil(geo.size.height / tileH)) + 1
+            VStack(spacing: 0) {
+                ForEach(0..<count, id: \.self) { i in
+                    // Mirror vertically on alternate rows so adjoining edges are the
+                    // same edge of the source image (seamless), and horizontally per
+                    // pair so the repetition doesn't read as a pattern.
+                    Image("meadow_layer_ground")
+                        .resizable()
+                        .frame(width: w, height: tileH)
+                        .scaleEffect(x: (i / 2).isMultiple(of: 2) ? 1 : -1,
+                                     y: i.isMultiple(of: 2) ? 1 : -1)
                 }
             }
+            .frame(width: w, height: geo.size.height, alignment: .top)
+            .clipped()
         }
         .accessibilityHidden(true)
     }
-
-    private struct Hill { let at: CGPoint; let size: CGSize; let hex: String }
-    private static let hills: [Hill] = [
-        Hill(at: CGPoint(x: 0.25, y: 0.16), size: CGSize(width: 0.9, height: 0.28), hex: "#B9DC8A"),
-        Hill(at: CGPoint(x: 0.78, y: 0.40), size: CGSize(width: 0.8, height: 0.26), hex: "#9CCB6E"),
-        Hill(at: CGPoint(x: 0.30, y: 0.66), size: CGSize(width: 0.95, height: 0.30), hex: "#AED77F"),
-        Hill(at: CGPoint(x: 0.74, y: 0.88), size: CGSize(width: 0.85, height: 0.26), hex: "#94C566"),
-    ]
-
-    private struct Item { let at: CGPoint; let view: AnyView }
-    private static let scenery: [Item] = [
-        Item(at: CGPoint(x: 0.10, y: 0.10), view: AnyView(TreeSprite(scale: 1.1))),
-        Item(at: CGPoint(x: 0.88, y: 0.13), view: AnyView(TreeSprite(scale: 0.85))),
-        Item(at: CGPoint(x: 0.55, y: 0.06), view: AnyView(BushSprite())),
-        Item(at: CGPoint(x: 0.92, y: 0.55), view: AnyView(TreeSprite(scale: 1.0))),
-        Item(at: CGPoint(x: 0.08, y: 0.48), view: AnyView(BushSprite())),
-        Item(at: CGPoint(x: 0.50, y: 0.50), view: AnyView(FlowerTuft())),
-        Item(at: CGPoint(x: 0.16, y: 0.82), view: AnyView(TreeSprite(scale: 0.9))),
-        Item(at: CGPoint(x: 0.90, y: 0.95), view: AnyView(BushSprite())),
-        Item(at: CGPoint(x: 0.40, y: 0.94), view: AnyView(FlowerTuft())),
-        Item(at: CGPoint(x: 0.62, y: 0.30), view: AnyView(FlowerTuft())),
-    ]
 }
 
 // MARK: - Winding path linking the parcels you've reached
@@ -164,13 +138,22 @@ struct AreaPlot: View {
                     .frame(width: w * 0.94, height: h * 0.94)
                     .offset(y: 6)
 
-                // Grass surface.
-                shape
-                    .fill(LinearGradient(
-                        colors: [Color(hexString: area.scenery.grassTopHex),
-                                 Color(hexString: area.scenery.grassBottomHex)],
-                        startPoint: .top, endPoint: .bottom))
+                // Grass surface: painted turf, washed with the area's own green so
+                // each parcel keeps its color identity until it gets a bespoke kit.
+                Image("meadow_layer_ground")
+                    .resizable()
+                    .scaledToFill()
                     .frame(width: w * 0.94, height: h * 0.94)
+                    .clipShape(shape)
+                    .overlay(
+                        shape
+                            .fill(LinearGradient(
+                                colors: [Color(hexString: area.scenery.grassTopHex),
+                                         Color(hexString: area.scenery.grassBottomHex)],
+                                startPoint: .top, endPoint: .bottom))
+                            .opacity(0.30)
+                            .frame(width: w * 0.94, height: h * 0.94)
+                    )
             }
             .frame(width: w, height: h)
         }

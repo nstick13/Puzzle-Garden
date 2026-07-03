@@ -212,9 +212,16 @@ private struct CollectibleView: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    // Per-state visual treatment. Real per-state art is step 4; for now we derive
-    // seed/growing from the bloomed art by scaling + softening (per ILLUSTRATION.md).
+    // Per-state visual treatment. Painted (stateful) art carries its own per-state
+    // drawings, so it only needs a size ramp; legacy art derives states by scaling.
     private var scale: CGFloat {
+        if collectible.hasStatefulArt {
+            switch collectible.state {
+            case .seed:     return 0.52   // a sprout hugging the soil
+            case .growing:  return 0.84
+            case .complete: return 1.0
+            }
+        }
         switch collectible.state {
         case .seed:     return 0.92   // SeedlingView is already drawn small
         case .growing:  return 0.78
@@ -240,7 +247,12 @@ private struct CollectibleView: View {
 
     private var artwork: some View {
         Group {
-            if collectible.state == .seed {
+            if collectible.hasStatefulArt {
+                // Painted pipeline art: a real drawing per growth state.
+                Image(collectible.stateAssetName)
+                    .resizable()
+                    .scaledToFit()
+            } else if collectible.state == .seed {
                 // Real seed-state art: a little sprout, not a shrunk flower.
                 SeedlingView(size: Garden.plotSize)
             } else if !collectible.assetBase.isEmpty {

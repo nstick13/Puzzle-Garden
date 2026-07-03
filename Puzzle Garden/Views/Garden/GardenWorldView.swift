@@ -81,12 +81,24 @@ private struct GardenWorldCanvas: View {
             // frame doesn't balloon the layout — screen-space overlays (cat, breeze,
             // HUD) then position against the real screen, not the 1000×2040 canvas.
             ZStack(alignment: .topLeading) {
+                // Screen-space painted turf behind the world, so camera slack (side
+                // gaps, the reserved horizon strip) is always grass, never void.
+                WorldGround()
+                    .frame(width: s.width, height: s.height)
+                    .allowsHitTesting(false)
+
                 worldContent(screen: s)
                     .frame(width: World.size.width, height: World.size.height)
                     .scaleEffect(zoom, anchor: .topLeading)
                     .offset(x: offset(s).x, y: offset(s).y)
                     .gesture(panGesture(screen: s))
                     .simultaneousGesture(zoomGesture(screen: s))
+
+                // Painted depth layers in screen space: the map slides beneath the
+                // horizon band and behind the foreground fringe at different rates,
+                // which is what makes the valley read as a place with depth.
+                paintedHorizon(screen: s)
+                fringeLayer(screen: s)
 
                 // Ambient life rides above the map in screen space.
                 BreezeLayer(paused: playerData.isWilted, reduceMotion: reduceMotion)
@@ -120,6 +132,85 @@ private struct GardenWorldCanvas: View {
             LinearGradient(colors: [sky.top, sky.bottom], startPoint: .top, endPoint: .bottom)
                 .ignoresSafeArea()
         }
+    }
+
+    // MARK: Painted horizon & foreground (screen-space parallax)
+
+    /// 0 = overview/map … 1 = drilled into a parcel.
+    private func focusProgress(_ s: CGSize) -> CGFloat {
+        smoothstep(overviewZoom(s) * 1.15, focusZoom(s) * 0.92, zoom)
+    }
+
+    /// Horizontal parallax source: how far the camera looks away from world center.
+    private func cameraPanX(_ s: CGSize) -> CGFloat {
+        (center.x - World.worldCenter.x) * zoom
+    }
+
+    /// Sky + distant hills + treeline pinned above the map. The world's top edge tucks
+    /// underneath, so the meadow reads as receding toward a horizon; the whole band
+    /// drifts up and away as you drill into a parcel (you've "walked closer").
+    private func paintedHorizon(screen s: CGSize) -> some View {
+        let f = focusProgress(s)
+        let pan = cameraPanX(s)
+        let skyH = safeTop + s.height * 0.07
+        let hillsH = s.width * 1.35 * (315.0 / 1536.0)
+        let treeH = s.width * 1.4 * (405.0 / 1536.0)
+
+        return TimelineView(.periodic(from: .now, by: 120)) { ctx in
+            let sky = SkyModel(date: ctx.date)
+            ZStack(alignment: .topLeading) {
+                // Opaque sky band — hides the world sliding beneath the horizon.
+                LinearGradient(colors: [sky.sky.top, sky.sky.bottom],
+                               startPoint: .top, endPoint: .bottom)
+                    .frame(width: s.width, height: skyH)
+
+                // Sun / moon riding the band with the system clock.
+                ZStack {
+                    Circle().fill(sky.celestialColor.opacity(0.3))
+                        .frame(width: 74, height: 74).blur(radius: 12)
+                    Circle().fill(sky.celestialColor).frame(width: 38, height: 38)
+                    if sky.isMoon {
+                        Circle().fill(sky.sky.top).frame(width: 32, height: 32)
+                            .offset(x: 9, y: -5).blur(radius: 1)
+                    }
+                }
+                .position(x: s.width * sky.celestialPosition.x,
+                          y: skyH * min(max(sky.celestialPosition.y, 0.25), 0.85))
+
+                // Distant hills: slowest layer.
+                Image("meadow_layer_hills")
+                    .resizable().scaledToFit()
+                    .frame(width: s.width * 1.35)
+                    .position(x: s.width / 2 - pan * 0.05, y: skyH - hillsH * 0.28)
+
+                // Treeline: overlaps the hills' feet and spills onto the grass.
+                Image("meadow_layer_treeline")
+                    .resizable().scaledToFit()
+                    .frame(width: s.width * 1.4)
+                    .position(x: s.width / 2 - pan * 0.12, y: skyH + treeH * 0.08)
+            }
+            .offset(y: -f * (skyH + treeH))
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
+    /// Foreground grass fringe at the bottom edge: the fastest parallax layer.
+    /// Mostly ducks out of the way when a parcel is focused so it never hides beds.
+    private func fringeLayer(screen s: CGSize) -> some View {
+        let f = focusProgress(s)
+        let pan = cameraPanX(s)
+        let w = s.width * 1.7
+        let h = w * (498.0 / 1536.0)
+        let visible = s.height * 0.13
+
+        return Image("meadow_layer_fringe")
+            .resizable().scaledToFit()
+            .frame(width: w)
+            .position(x: s.width / 2 - pan * 0.30,
+                      y: s.height - visible + h / 2 + f * visible * 0.75)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
     }
 
     // MARK: World content
@@ -157,9 +248,13 @@ private struct GardenWorldCanvas: View {
 
     // MARK: Camera math
 
+    /// Vertical strip reserved for the painted horizon at overview zoom.
+    private func horizonReserve(_ s: CGSize) -> CGFloat { s.height * 0.12 }
+
     private func overviewZoom(_ s: CGSize) -> CGFloat {
         guard s.width > 0 else { return 1 }
-        return min(s.width / World.size.width, s.height / World.size.height)
+        return min(s.width / World.size.width,
+                   (s.height - horizonReserve(s)) / World.size.height)
     }
     private func focusZoom(_ s: CGSize) -> CGFloat {
         guard s.width > 0 else { return 1 }
@@ -169,10 +264,12 @@ private struct GardenWorldCanvas: View {
     // the beds would spill off the edges with nothing more to reveal.
     private func maxZoom(_ s: CGSize) -> CGFloat { focusZoom(s) }
 
-    /// World→screen offset so that `center` lands at the screen midpoint.
+    /// World→screen offset so that `center` lands at the screen midpoint — nudged
+    /// down at overview so the map sits below the horizon band instead of behind it.
     private func offset(_ s: CGSize) -> CGPoint {
         CGPoint(x: s.width / 2 - center.x * zoom,
-                y: s.height / 2 - center.y * zoom)
+                y: s.height / 2 - center.y * zoom
+                   + (1 - focusProgress(s)) * horizonReserve(s) * 0.55)
     }
 
     private func clampZoom(_ z: CGFloat, _ s: CGSize) -> CGFloat {

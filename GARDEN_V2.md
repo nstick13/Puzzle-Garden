@@ -2,10 +2,10 @@
 
 Branch: `v2.0-garden-redesign` (shipped to `main`). Companion: `ILLUSTRATION.md` (art token contract).
 
-> **Next-up roadmap (designed 2026-06-24, not yet built):** see the two sections at the
-> bottom — **Onboarding: "you never have to guess"** (animated deduction page) and
-> **The garden world: zoom-out areas** (progression hierarchy + map). Everything between
-> here and there is built/shipped.
+> **Status (2026-07-03):** the 2026-06-24 roadmap at the bottom (onboarding deduction page +
+> garden world zoom-out areas) is **built**. Active work is the **award-level overhaul** —
+> see §"2026-07-03 overhaul" below for what's done (art pipeline, Meadow kit, painted parallax
+> world) and what's next (desire loop, reward pacing, light & moments, remaining area kits).
 
 ## Why
 
@@ -194,6 +194,56 @@ Note: this is additive to save format; verify decode of a real v1 save before sh
 4. Real garden art per `ILLUSTRATION.md` (derive seed/growing from existing complete SVGs).
 5. Wire awards + daily growth tick; set-complete celebration.
 6. Stub `CucinaPackage` to prove the descriptor swap, then gate behind its IAP.
+
+---
+
+# 2026-07-03 overhaul — "award-level" UX & visuals (IN PROGRESS)
+
+User verdict on the shipped v2 garden: structure right, execution short of award-level on four
+axes — art fidelity (procedural shapes), map-feels-like-menu, nothing-to-want (no choice),
+static/no-magic. Decisions (2026-07-03): **AI-generated hand-curated art** (`ART_PIPELINE.md`),
+**seed choice + placeable décor** for agency, **full render-layer replacement** keeping the
+plant→bed→area→world structure and camera.
+
+## Done (uncommitted as of 2026-07-03)
+
+1. **Art pipeline:** `ART_PIPELINE.md` (workflow, style prefix, curation gates, per-asset
+   prompts) + `tools/import_art.py` (validate → trim → auto-slice 3-stage sheets → downscale →
+   imagesets). Staging in gitignored `art-staging/`; style anchor kept at
+   `art-staging/_style_anchor.png`. Generation runs in separate ChatGPT-driving sessions.
+2. **Meadow kit** (pilot area) imported: 23 imagesets in `Assets.xcassets/Garden/Meadow/` —
+   layers `hills/treeline/ground/fringe`, plants poppy/daisy/cornflower/buttercup/lupine
+   ×3 states, décor birdbath/lantern/bench.
+3. **Stateful art rendering:** `Collectible.hasStatefulArt` + `stateAssetName` (Collection.swift);
+   `CollectibleView` renders per-state painted art with its own scale ramp (GardenView.swift);
+   Meadow area pools now draw from `MeadowArt.plants` at every tier.
+4. **Painted world:** tiled painted turf (`WorldGround`, mirror-tiled for seamless edges),
+   painted parcel islands with a 0.30 area-tint wash, and screen-space parallax layers in
+   `GardenWorldView.swift` — `paintedHorizon` (time-of-day sky band + sun/moon + hills 0.05× +
+   treeline 0.12× pan factors; slides away on focus) and `fringeLayer` (foreground grass, 0.30×,
+   ducks when a parcel is focused). `horizonReserve` shrinks overview zoom so the map sits below
+   the horizon. Verified on simulator (overview + focused Meadow).
+
+## Next up (priority order)
+
+1. **Polish from on-device review:** per-area bed-name pools (Meadow currently shows "Orchard
+   row 2"); clamp the sun's x away from the Dynamic Island; parcel map-tile decor still
+   procedural (wants a "map vignette" asset per area in the next art batches); faint turf seams.
+2. **Desire loop:** post-win **seed choice** (offer 3, occasional rare with shimmer — replaces
+   blind auto-award in `awardCollectible`); **Herbarium** collection journal (earned = painted,
+   unearned = sketch silhouette; per area); **décor placement** (earned at bed/area milestones
+   from `MeadowArt.decor`, freely placeable on parcel grass; needs persistence).
+   No currency — direct choice rewards only (cozy, no economy balancing).
+3. **Reward pacing (design agreed, not specced):** first win of the day = guaranteed seed choice;
+   further wins fill a visible watering-can meter (3 wins, then 5, capped) toward the next
+   choice; rare odds rise with same-day wins (pity). Growth stays calendar-gated. Mastery axis
+   (time medals, flawless solves, 10×10 drops) absorbs power users. Copy must never read as an
+   energy system — play is unlimited, only the garden reward cadence is paced.
+4. **Light & moments:** scene-wide time-of-day color grade over all layers; particles (pollen
+   midday, fireflies at night); choreographed planting / bloom / area-unlock moments
+   (1–2s, skippable, Reduce-Motion-safe).
+5. **Remaining area kits:** Flowerbeds, Orchard, Lily Pond — same manifest shape as the Meadow
+   (themed plants ×3 states + scenery bands + map vignette), then migrate legacy-art plants.
 
 ---
 

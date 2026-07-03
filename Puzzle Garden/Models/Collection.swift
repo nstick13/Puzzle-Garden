@@ -59,6 +59,12 @@ struct Collectible: Codable, Identifiable {
     var slot: Int
     var earnedDate: String
     var fromDaily: Bool
+
+    /// Painted v2 art ships per-state imagesets (`<base>_seed/_growing/_complete`,
+    /// imported by tools/import_art.py). Legacy v1 art is a single image at `assetBase`.
+    var hasStatefulArt: Bool { assetBase.contains("_plant_") }
+    /// The imageset to render for the current growth state.
+    var stateAssetName: String { hasStatefulArt ? "\(assetBase)_\(state.rawValue)" : assetBase }
 }
 
 /// A finishable group of collectibles — a flowerbed (garden) or a recipe (cucina).
@@ -185,7 +191,9 @@ struct GardenPackage: CollectionPackage {
             id: "meadow", displayName: "Meadow", systemIcon: "sun.max.fill", bedCount: 3,
             scenery: AreaScenery(grassTopHex: "#C8E08C", grassBottomHex: "#ACD06A",
                                  fenceHex: "#F4E8C8", shrubHex: "#7FA84E"),
-            pools: [.sprig: PlantAsset.easy, .bloom: PlantAsset.medium, .specimen: PlantAsset.hard],
+            // First area on the painted-art pipeline (ART_PIPELINE.md): stateful
+            // wildflowers with real seed/growing/complete art at every tier.
+            pools: [.sprig: MeadowArt.plants, .bloom: MeadowArt.plants, .specimen: MeadowArt.plants],
             emojiPools: [.sprig: PlantEmoji.easy, .bloom: PlantEmoji.medium, .specimen: PlantEmoji.hard]
         ),
     ]
@@ -204,6 +212,17 @@ struct GardenPackage: CollectionPackage {
 
     /// Global bed index where area `k` begins.
     func areaStartIndex(_ k: Int) -> Int { areas.prefix(k).reduce(0) { $0 + $1.bedCount } }
+}
+
+// MARK: - Painted art pools (Assets.xcassets/Garden/, via tools/import_art.py)
+
+/// Meadow-kit wildflowers. Each base name has `_seed/_growing/_complete` imagesets.
+enum MeadowArt {
+    static let plants = [
+        "meadow_plant_poppy", "meadow_plant_daisy", "meadow_plant_cornflower",
+        "meadow_plant_buttercup", "meadow_plant_lupine",
+    ]
+    static let decor = ["meadow_decor_birdbath", "meadow_decor_lantern", "meadow_decor_bench"]
 }
 
 // MARK: - Garden area descriptor
