@@ -224,26 +224,47 @@ plant→bed→area→world structure and camera.
    ducks when a parcel is focused). `horizonReserve` shrinks overview zoom so the map sits below
    the horizon. Verified on simulator (overview + focused Meadow).
 
-## Next up (priority order)
+## Next up (priority order — merged with beta-tester feedback 2026-07-03)
 
-1. **Polish from on-device review:** per-area bed-name pools (Meadow currently shows "Orchard
-   row 2"); clamp the sun's x away from the Dynamic Island; parcel map-tile decor still
-   procedural (wants a "map vignette" asset per area in the next art batches); faint turf seams.
-2. **Desire loop:** post-win **seed choice** (offer 3, occasional rare with shimmer — replaces
+1. **Quick wins (small, ship as one batch):**
+   - **Restart / clear-board button** in GameView (tester ask; no reset API in `GameState` yet).
+   - **"New personal best!" moment** in the win overlay — `recordSolve` already knows when
+     `bestTimes` improves; surface it (badge + haptic + copy), don't let a PB pass silently.
+   - Per-area bed-name pools (Meadow currently shows "Orchard row 2").
+   - Clamp the sun's x away from the Dynamic Island at midday.
+2. **Never lose a game in progress (tester pain, correctness-tier).** GameView rides Home's
+   NavigationStack so a tab-switch to the garden already keeps the board, BUT the timer keeps
+   counting and backing out discards the session. Fix: pause the timer when GameView loses
+   foreground (tab switch / background), and offer **Resume** on Home instead of silently
+   discarding an in-progress puzzle. Checking your garden mid-solve must be free.
+3. **Desire loop:** post-win **seed choice** (offer 3, occasional rare with shimmer — replaces
    blind auto-award in `awardCollectible`); **Herbarium** collection journal (earned = painted,
    unearned = sketch silhouette; per area); **décor placement** (earned at bed/area milestones
    from `MeadowArt.decor`, freely placeable on parcel grass; needs persistence).
+   **Beat-your-best-time reward folds in here (user + tester):** a PB guarantees the rare/golden
+   seed in that win's offer — the "special plant when you beat your time."
    No currency — direct choice rewards only (cozy, no economy balancing).
-3. **Reward pacing (design agreed, not specced):** first win of the day = guaranteed seed choice;
+   (Also answers the tester's "is rearranging all I can do?" — placement, choice, and
+   collection-hunting become the garden verbs.)
+4. **Hard mode (user-confirmed with tester):** settings/per-game toggle that disables mistake
+   feedback (no conflict shake/flags) — you find out when the board doesn't resolve, sudoku-style.
+   Frame it cheekily ("Thorns mode"?). Keep the no-guess *generation* promise — hard mode changes
+   feedback, never fairness. Pairs naturally with the restart button from (1).
+5. **Pause delight (user + tester):** a small fun visual on the pause overlay — the cat wanders
+   in, curls up, and naps until you resume. Cheap, on-brand, rides with any batch.
+6. **Reward pacing (design agreed, not specced):** first win of the day = guaranteed seed choice;
    further wins fill a visible watering-can meter (3 wins, then 5, capped) toward the next
    choice; rare odds rise with same-day wins (pity). Growth stays calendar-gated. Mastery axis
    (time medals, flawless solves, 10×10 drops) absorbs power users. Copy must never read as an
    energy system — play is unlimited, only the garden reward cadence is paced.
-4. **Light & moments:** scene-wide time-of-day color grade over all layers; particles (pollen
+7. **Light & moments:** scene-wide time-of-day color grade over all layers; particles (pollen
    midday, fireflies at night); choreographed planting / bloom / area-unlock moments
    (1–2s, skippable, Reduce-Motion-safe).
-5. **Remaining area kits:** Flowerbeds, Orchard, Lily Pond — same manifest shape as the Meadow
-   (themed plants ×3 states + scenery bands + map vignette), then migrate legacy-art plants.
+8. **Remaining area kits + map polish:** Flowerbeds, Orchard, Lily Pond kits (themed plants
+   ×3 states + scenery bands + **map vignette**), migrate legacy-art plants, faint turf seams.
+
+Tester question answered by design (no backlog item): plants grow to a fixed `.complete` state
+(three authored stages) — long-term "aging" flavor could ride a future light-&-moments pass.
 
 ---
 

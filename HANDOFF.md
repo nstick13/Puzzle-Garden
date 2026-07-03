@@ -116,6 +116,12 @@ The promise is enforced in code, not just by uniqueness:
 
 ## Feature backlog (post-v1)
 
+**Beta-tester feedback (2026-07-03) is merged into the prioritized list in `GARDEN_V2.md`
+§"Next up"** — restart/clear button, PB celebration + PB-earns-rare-seed, never-lose-a-game
+(pause timer on tab-out, Resume on Home), hard mode (no mistake feedback), pause-screen cat nap.
+The "feels like the same game twice" report needs no engineering (9×9 bank is no-repeat by
+cursor; small grids just have a small solution space) — revisit only if it recurs.
+
 Captured 2026-06-26. Roughly ordered by user value / low effort.
 
 1. **Daily share sheet** — a dedicated share for the *daily* puzzle that **hides the actual
