@@ -306,7 +306,14 @@ cliff (items 4–7). Species are front-loaded: 5 species per 15-plot area means 
 is duplicates — acceptable (composition + goldens carry it); widen species per area as free
 content drops post-launch, NOT by resizing the garden.
 
-## Pacing tune (small, build first — one commit)
+## Pacing tune (small, build first — one commit) — **BUILT 2026-07-04**
+
+Items 1–3 shipped in one commit. #1: `advanceWateringCan` no longer zeroes `meterFill` on
+rollover (goal escalation still resets to 3). #2: daily offers front a Herbarium-undiscovered
+species. #3: overflow wins set `waterCanReady`; a blue can button on the focused parcel arms
+one tap-to-water (one plant / one step / once per day, `waterCollectible`). Bonus (user ask,
+same session): the Free Play win overlay grew a grid-size chip next to "Next Puzzle" — change
+sizes without a trip Home.
 
 1. **Watering-can carryover.** As a paying casual (2–4 wins/day), I want meter progress to
    survive overnight, so every win moves my garden and paying visibly outpaces free play.

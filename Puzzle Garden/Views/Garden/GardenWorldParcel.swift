@@ -79,6 +79,8 @@ struct AreaPlot: View {
 
     @State private var picked: PickedPlot?
     @State private var celebratingBedID: String?
+    /// Morning watering ritual: armed by the can button; the next plant tap pours.
+    @State private var watering = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     struct PickedPlot: Equatable { let setID: String; let slot: Int }
@@ -257,9 +259,48 @@ struct AreaPlot: View {
                     basketButton(count: basket.count)
                         .position(x: w * 0.11, y: h * 0.94)
                 }
+
+                // The morning watering ritual: one plant, one step, once a day.
+                if playerData.canWaterToday && !sets.isEmpty {
+                    wateringCanButton
+                        .position(x: w * 0.89, y: h * 0.94)
+                }
+                if watering {
+                    Text("Tap a plant to water it")
+                        .font(.system(size: 12, weight: .semibold, design: .rounded))
+                        .foregroundStyle(Garden.inkSoft)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
+                        .background(
+                            Capsule().fill(Garden.cream.opacity(0.94))
+                                .shadow(color: .black.opacity(0.12), radius: 4, y: 2)
+                        )
+                        .position(x: w * 0.5, y: h * 0.94)
+                        .transition(.opacity.combined(with: .scale(scale: 0.9)))
+                        .allowsHitTesting(false)
+                }
             }
             .frame(width: w, height: h)
         }
+    }
+
+    private var wateringCanButton: some View {
+        Button {
+            withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) { watering.toggle() }
+            HapticsManager.shared.hapticDigMark()
+        } label: {
+            Image(systemName: "drop.fill")
+                .font(.system(size: 19, weight: .semibold))
+                .foregroundStyle(watering ? Garden.cream : Color(red: 0.35, green: 0.58, blue: 0.78))
+                .frame(width: 46, height: 46)
+                .background(
+                    Circle().fill(watering ? Color(red: 0.35, green: 0.58, blue: 0.78)
+                                           : Garden.cream.opacity(0.94))
+                        .shadow(color: .black.opacity(0.14), radius: 5, y: 2)
+                )
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(watering ? "Stop watering" : "Water a plant")
     }
 
     private func basketButton(count: Int) -> some View {
@@ -291,6 +332,18 @@ struct AreaPlot: View {
     // MARK: Bed interaction (lifted from the old AreaSceneView)
 
     private func handleTap(setID: String, slot: Int, hasPlant: Bool) {
+        // Watering mode: the tap pours the can instead of picking the plant up.
+        if watering {
+            guard hasPlant else { return }
+            withAnimation(.spring(response: 0.45, dampingFraction: 0.7)) {
+                if playerData.waterCollectible(setID: setID, slot: slot) {
+                    watering = false
+                    SoundManager.shared.playFlowerPlaced()
+                    HapticsManager.shared.hapticFlowerPlaced()
+                }
+            }
+            return
+        }
         withAnimation(.spring(response: 0.32, dampingFraction: 0.7)) {
             if let p = picked {
                 if p.setID == setID, p.slot != slot {

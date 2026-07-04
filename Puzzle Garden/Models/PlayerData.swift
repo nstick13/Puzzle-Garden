@@ -72,6 +72,10 @@ private struct PlayerDataStore: Codable {
     /// A personal best guarantees a golden seed in the NEXT offer, even if the PB win
     /// itself didn't grant one (meter still filling).
     var rareGuaranteed: Bool = false
+    /// Morning watering ritual: overflow wins (ones that only fill the meter) fill the
+    /// can; it stays full until spent on one plant, one step, once per calendar day.
+    var waterCanReady: Bool = false
+    var lastWateredDate: String?
 
     init() {}
 
@@ -79,6 +83,7 @@ private struct PlayerDataStore: Codable {
         case schemaVersion, stats, garden, collections, dailyHistory
         case lastPlayedDate, lastGrowthDate, lastTendedDate, celebratedSetIDs
         case decorItems, wateringDate, winsToday, meterFill, meterGoal, rareGuaranteed
+        case waterCanReady, lastWateredDate
     }
 
     /// Tolerant decode: missing keys fall back to defaults so v1 save files (which lack the
@@ -100,6 +105,8 @@ private struct PlayerDataStore: Codable {
         meterFill     = try c.decodeIfPresent(Int.self, forKey: .meterFill) ?? 0
         meterGoal     = try c.decodeIfPresent(Int.self, forKey: .meterGoal) ?? 3
         rareGuaranteed = try c.decodeIfPresent(Bool.self, forKey: .rareGuaranteed) ?? false
+        waterCanReady  = try c.decodeIfPresent(Bool.self, forKey: .waterCanReady) ?? false
+        lastWateredDate = try c.decodeIfPresent(String.self, forKey: .lastWateredDate)
     }
 }
 
@@ -166,6 +173,10 @@ final class PlayerData {
     private(set) var meterGoal: Int
     private var rareGuaranteed: Bool
 
+    // Morning watering ritual (persisted).
+    private(set) var waterCanReady: Bool
+    private var lastWateredDate: String?
+
     var lastAwardedPlant: Plant?
     /// True when the most recent solve beat an existing best time for its size.
     /// Session-only (not persisted); read by the win overlay.
@@ -199,6 +210,8 @@ final class PlayerData {
         meterFill = store.meterFill
         meterGoal = store.meterGoal
         rareGuaranteed = store.rareGuaranteed
+        waterCanReady = store.waterCanReady
+        lastWateredDate = store.lastWateredDate
 
         // Advance growth for any day(s) that passed while the app was closed.
         advanceGrowthIfNeeded()
@@ -285,14 +298,15 @@ final class PlayerData {
 
     // MARK: - Watering can (reward pacing)
 
-    /// Counts this win and reports whether it earns a seed choice. Day rollover resets
-    /// the counters; the first win of a day always grants; later wins fill the meter
-    /// (3 wins for the second choice of the day, 5 for every one after — capped).
+    /// Counts this win and reports whether it earns a seed choice. The first win of a
+    /// day always grants; later wins fill the meter (3 wins for the second choice of
+    /// the day, 5 for every one after — capped). Meter progress CARRIES OVER at day
+    /// rollover — a paying casual's every win moves the garden — only the goal
+    /// escalation and the daily counters reset (roadmap 2026-07-04 #1).
     private func advanceWateringCan(today: String) -> Bool {
         if wateringDate != today {
             wateringDate = today
             winsToday = 0
-            meterFill = 0
             meterGoal = 3
         }
         winsToday += 1
@@ -303,11 +317,39 @@ final class PlayerData {
             meterGoal = 5
             return true
         }
+        // An overflow win (meter still filling) tops up the morning watering can.
+        waterCanReady = true
         return false
     }
 
     /// Wins still needed before the next seed choice (for the meter UI).
     var winsUntilNextSeed: Int { max(1, meterGoal - meterFill) }
+
+    // MARK: - Morning watering ritual (roadmap 2026-07-04 #3)
+
+    /// The can is full and hasn't been poured today. Strictly one plant / one step /
+    /// once per calendar day — never purchasable, never stacked.
+    var canWaterToday: Bool { waterCanReady && lastWateredDate != Self.todayString() }
+
+    /// Pour the can on the plant in a bed slot: advances its growth one step and
+    /// spends the can (refilled by the next overflow win). Fully-grown plants
+    /// can't be watered. Returns whether the pour landed.
+    @discardableResult
+    func waterCollectible(setID: String, slot: Int) -> Bool {
+        guard canWaterToday,
+              var sets = collections[GardenPackage.packageID],
+              let bedIndex = sets.firstIndex(where: { $0.id == setID }),
+              let m = sets[bedIndex].members.firstIndex(where: { $0.slot == slot }),
+              sets[bedIndex].members[m].state != .complete
+        else { return false }
+
+        sets[bedIndex].members[m].state = sets[bedIndex].members[m].state.advanced
+        collections[GardenPackage.packageID] = sets
+        lastWateredDate = Self.todayString()
+        waterCanReady = false
+        save()
+        return true
+    }
 
     // MARK: - Seed offers (the desire loop)
 
@@ -323,8 +365,15 @@ final class PlayerData {
         let bedName = bedIndex < sets.count ? sets[bedIndex].displayName
                                             : pkg.displayName(forSetIndex: bedIndex)
 
-        let pool = (area.pools[tier] ?? MeadowArt.plants).shuffled()
-        let picks = Array(pool.prefix(3))
+        var pool = (area.pools[tier] ?? MeadowArt.plants).shuffled()
+        // Daily discovery seed: the daily's offer always includes a species the
+        // Herbarium hasn't seen, so every day gives collection progress — normal
+        // picks once the area is fully discovered (roadmap 2026-07-04 #2).
+        if isDaily, let fresh = pool.first(where: { !discoveredSpecies.contains($0) }) {
+            pool.removeAll { $0 == fresh }
+            pool.insert(fresh, at: 0)
+        }
+        let picks = Array(pool.prefix(3)).shuffled()
 
         // Golden roll: guaranteed after a PB; otherwise a base chance that climbs
         // with each same-day win so grinding chases quality, not quantity.
@@ -722,6 +771,8 @@ final class PlayerData {
         store.meterFill = meterFill
         store.meterGoal = meterGoal
         store.rareGuaranteed = rareGuaranteed
+        store.waterCanReady = waterCanReady
+        store.lastWateredDate = lastWateredDate
         guard let data = try? JSONEncoder().encode(store) else { return }
         try? data.write(to: Self.fileURL(), options: .atomic)
     }

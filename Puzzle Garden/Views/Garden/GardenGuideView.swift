@@ -26,7 +26,7 @@ struct GardenGuideView: View {
              text: "Seeds grow one step each day you return. Full beds bloom, and blooming beds open new corners of the garden."),
         Beat(emoji: "✨",
              title: "You choose what grows",
-             text: "Each win offers three seeds — beat your best time and a golden one appears. Extra wins fill your watering can toward the next choice."),
+             text: "Each win offers three seeds — beat your best time and a golden one appears. Extra wins fill your watering can: once a day, pour it on a plant you choose to grow it a step."),
         Beat(emoji: "📖",
              title: "Make it yours",
              text: "Tap a plant to move it, place the décor you earn, and browse your Herbarium — any discovered plant can become the one you plant on the puzzle board. And if the garden ever droops, it perks right up the moment you're back."),
