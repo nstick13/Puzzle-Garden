@@ -67,6 +67,10 @@ final class GameState: Identifiable, Hashable {
     var elapsedSeconds = 0
     var wrongPlacement = false
     var correctPlacement: CellCoord?
+    /// Wrong guesses over the whole attempt (clearBoard doesn't reset it — same
+    /// attempt, so a restart can't be used to farm flawless solves). Zero at win
+    /// means a flawless solve for the mastery track.
+    private(set) var mistakes = 0
     var onWin: (() -> Void)?
 
     private var timer: Timer?
@@ -145,6 +149,7 @@ final class GameState: Identifiable, Hashable {
     private func checkWrongPlacement(_ coord: CellCoord) {
         if puzzle.solution[coord.row][coord.col] != 1 {
             wrongPlacement.toggle()
+            mistakes += 1
             correctPlacement = nil
         } else {
             correctPlacement = coord

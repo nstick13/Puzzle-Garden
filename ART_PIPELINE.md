@@ -151,3 +151,36 @@ Once the Meadow kit passes on-device review, each remaining area (Flowerbeds, Or
 Lily Pond) is the same manifest shape with a themed plant list + scenery band set —
 roughly 12 generations per area at the same filenames pattern
 (`orchard_plant_apple_sheet.png`, …). Claude drafts each manifest; the loop is identical.
+
+---
+
+## 9. Specimen kit manifest (roadmap 2026-07-04 #4 — the paid keystone)
+
+One grand flowering tree per area, offered only on 7×7+ wins (`.specimen` tier). These
+must read as a different CLASS of plant: taller, wider, presence — a bed with one of
+these in it looks unmistakably like a big-puzzle garden. Free players see them as
+Herbarium silhouettes automatically once wired.
+
+Same loop as §7: generate → curate → stage → "import the staging art". Claude then
+points each area's `.specimen` pool at the new species and bumps their render size.
+
+### Specimen plants — 3-stage sheets (tier: specimen)
+
+Per-plant prompt template (after the master prefix) — note the tree-scale stages:
+
+> A {TREE} in three growth stages side by side on a fully transparent background, with
+> clear empty gaps between the stages. Left: a small sapling, thin stem and a few leaves.
+> Middle: a young tree about 70% of full height, branching, with closed buds. Right: the
+> fully flowering {TREE}, broad and generous, clearly TALLER and GRANDER than a garden
+> flower. All three stages share the same silhouette family and trunk placement so they
+> read as the SAME tree growing.
+
+| Filename | {TREE} |
+|---|---|
+| `meadow_plant_hawthorn_sheet.png` | hawthorn tree covered in clusters of soft cream-white blossom |
+| `flowerbeds_plant_wisteria_sheet.png` | wisteria tree with cascading soft violet bloom clusters |
+| `orchard_plant_magnolia_sheet.png` | magnolia tree with large soft-pink cup blossoms |
+| `pond_plant_willow_sheet.png` | weeping willow with gently draping branches and tiny soft catkins |
+
+(Optional second wave, same pattern, when the first four land well: a rowan, a lilac,
+an almond blossom, a flowering dogwood.)

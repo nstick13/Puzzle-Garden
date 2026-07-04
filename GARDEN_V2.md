@@ -340,13 +340,19 @@ sizes without a trip Home.
    specimens are de-facto Full Access flora without ever selling a seed. This is the paid
    keystone — as built today, paying = same garden faster, which just reaches the cliff sooner.*
 5. **Golden herbarium page.** As a collector, I want a visible gold-completion page, so golden
-   seeds are a tracked long-arc chase, not a lucky accident.
+   seeds are a tracked long-arc chase, not a lucky accident. — **BUILT 2026-07-04:** "Golden
+   pages" card atop the Herbarium (overall gold bar + per-area tallies).
 6. **Seasons.** As a player who filled the garden, I want the world to archive as a keepsake
    album and reopen with seasonal palette variants, so finishing is a milestone, not an ending.
    *Palette-variant art via the existing pipeline; album = snapshot gallery of past seasons.
    This is the content treadmill.*
 7. **Mastery track.** As a power solver, I want time medals, flawless badges, and Thorns
-   recognition, so heavy play has a pride axis that doesn't inflate the garden.
+   recognition, so heavy play has a pride axis that doesn't inflate the garden. — **BUILT
+   2026-07-04:** time medals derived from best times (thresholds in `Mastery.swift`),
+   flawless (zero wrong guesses; board-clear doesn't reset the count) and Thorns solve
+   counters in Stats, flawless chip on the win overlay. Recognition only — no rewards.
+   *(#4 specimen flora: code-side ready to wire; waiting on the specimen art kit —
+   manifest in ART_PIPELINE.md §9.)*
 
 ## Commerce (one-time only — NEVER sell seeds, water, growth skips, or golden odds)
 

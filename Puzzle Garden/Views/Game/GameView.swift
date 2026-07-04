@@ -262,6 +262,21 @@ struct GameView: View {
                     .transition(.scale.combined(with: .opacity))
                 }
 
+                if playerData.lastSolveWasFlawless {
+                    HStack(spacing: 6) {
+                        Image(systemName: "checkmark.seal.fill")
+                        Text(hardMode ? "Flawless — in Thorns!" : "Flawless — no wrong guesses")
+                    }
+                    .font(.system(.subheadline, design: .rounded).bold())
+                    .foregroundStyle(Color(red: 0.20, green: 0.38, blue: 0.22))
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 8)
+                    .background(
+                        Capsule().fill(Color(red: 0.25, green: 0.50, blue: 0.28).opacity(0.14))
+                    )
+                    .transition(.scale.combined(with: .opacity))
+                }
+
                 // The desire loop: a seed choice when one is due, the planted
                 // confirmation right after choosing, or the watering-can meter.
                 if let offer = playerData.pendingSeedOffer {
@@ -463,7 +478,10 @@ struct GameView: View {
             playerData.recordSolve(
                 difficulty: g.puzzle.difficulty,
                 solveTime: TimeInterval(g.elapsedSeconds),
-                isDaily: isDaily
+                isDaily: isDaily,
+                flawless: g.mistakes == 0,
+                // "Solved in Thorns" = the mode was on at the moment of the win.
+                thorns: UserDefaults.standard.bool(forKey: "hardMode")
             )
             SoundManager.shared.playSolve()
             HapticsManager.shared.hapticSolve()

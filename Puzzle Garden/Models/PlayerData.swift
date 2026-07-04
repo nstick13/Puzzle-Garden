@@ -8,9 +8,13 @@ struct PlayerStats: Codable {
     var longestStreak: Int = 0
     var totalSolved: Int = 0
     var bestTimes: [GridSize: TimeInterval] = [:]
+    // Mastery track (roadmap 2026-07-04 #7): recognition counters, never rewards.
+    var flawlessSolves: Int = 0
+    var thornsSolves: Int = 0
 
     private enum CodingKeys: String, CodingKey {
         case currentStreak, longestStreak, totalSolved, bestTimes
+        case flawlessSolves, thornsSolves
     }
 
     init() {}
@@ -21,6 +25,8 @@ struct PlayerStats: Codable {
         longestStreak = try c.decodeIfPresent(Int.self, forKey: .longestStreak) ?? 0
         totalSolved   = try c.decodeIfPresent(Int.self, forKey: .totalSolved) ?? 0
         bestTimes     = try c.decodeIfPresent([GridSize: TimeInterval].self, forKey: .bestTimes) ?? [:]
+        flawlessSolves = try c.decodeIfPresent(Int.self, forKey: .flawlessSolves) ?? 0
+        thornsSolves   = try c.decodeIfPresent(Int.self, forKey: .thornsSolves) ?? 0
     }
 }
 
@@ -181,6 +187,8 @@ final class PlayerData {
     /// True when the most recent solve beat an existing best time for its size.
     /// Session-only (not persisted); read by the win overlay.
     private(set) var lastSolveWasPersonalBest = false
+    /// True when the most recent solve had zero wrong guesses. Session-only.
+    private(set) var lastSolveWasFlawless = false
     /// The seed choice granted by the most recent solve, awaiting the player's pick.
     /// Session-only: dismissing the win overlay without choosing plants one at random.
     private(set) var pendingSeedOffer: SeedOffer?
@@ -253,7 +261,8 @@ final class PlayerData {
 
     // MARK: - Record a solve
 
-    func recordSolve(difficulty: GridSize, solveTime: TimeInterval, isDaily: Bool) {
+    func recordSolve(difficulty: GridSize, solveTime: TimeInterval, isDaily: Bool,
+                     flawless: Bool = false, thorns: Bool = false) {
         let today = Self.todayString()
 
         if isDaily {
@@ -265,6 +274,11 @@ final class PlayerData {
         }
 
         stats.totalSolved += 1
+
+        // Mastery track: recognition only — no seeds, no growth.
+        lastSolveWasFlawless = flawless
+        if flawless { stats.flawlessSolves += 1 }
+        if thorns { stats.thornsSolves += 1 }
 
         // A "personal best" means beating a time you already had — the first solve
         // of a size sets the bar quietly rather than celebrating by default.

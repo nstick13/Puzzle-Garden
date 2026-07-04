@@ -23,6 +23,11 @@ struct HerbariumView: View {
             sum + area.allSpecies.filter { discovered.contains($0) }.count
         }
     }
+    private var goldenCount: Int {
+        areas.reduce(0) { sum, area in
+            sum + area.allSpecies.filter { golden.contains($0) }.count
+        }
+    }
 
     var body: some View {
         NavigationStack {
@@ -32,6 +37,7 @@ struct HerbariumView: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 24) {
                         markerSection
+                        goldenSection
                         ForEach(areas) { area in
                             areaSection(area)
                         }
@@ -118,6 +124,66 @@ struct HerbariumView: View {
                 .font(.system(size: 10, weight: .semibold, design: .rounded))
                 .foregroundStyle(Garden.inkSoft)
         }
+    }
+
+    // MARK: Golden pages (roadmap 2026-07-04 #5 — the long-arc golden chase)
+
+    private var goldenSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                Image(systemName: "sparkles")
+                    .foregroundStyle(Garden.gold)
+                Text("Golden pages")
+                    .font(.system(.headline, design: .rounded))
+                    .foregroundStyle(Garden.ink)
+                Spacer()
+                Text("\(goldenCount) of \(totalSpecies)")
+                    .font(.system(.caption, design: .rounded).bold())
+                    .foregroundStyle(Garden.inkSoft)
+            }
+
+            Text("Grow a golden one of every species. Beat your best times — a personal best always offers a golden seed.")
+                .font(.system(.caption, design: .rounded))
+                .foregroundStyle(Garden.inkSoft)
+
+            // Gold-completion bar: the whole chase at a glance.
+            Capsule()
+                .fill(Garden.gold.opacity(0.18))
+                .frame(height: 8)
+                .overlay(alignment: .leading) {
+                    GeometryReader { g in
+                        Capsule()
+                            .fill(Garden.gold)
+                            .frame(width: g.size.width
+                                   * CGFloat(goldenCount) / CGFloat(max(1, totalSpecies)))
+                    }
+                }
+
+            // Per-area gold tallies.
+            HStack(spacing: 8) {
+                ForEach(areas) { area in
+                    let n = area.allSpecies.filter { golden.contains($0) }.count
+                    HStack(spacing: 4) {
+                        Image(systemName: area.systemIcon)
+                            .font(.system(size: 10))
+                        Text("\(n)/\(area.allSpecies.count)")
+                            .font(.system(size: 11, weight: .semibold, design: .rounded))
+                    }
+                    .foregroundStyle(n == area.allSpecies.count ? Garden.gold : Garden.inkSoft)
+                    .frame(maxWidth: .infinity)
+                }
+            }
+            .padding(.top, 2)
+        }
+        .padding(16)
+        .background(
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .fill(Garden.gold.opacity(0.10))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .stroke(Garden.gold.opacity(0.35), lineWidth: 1)
+        )
     }
 
     // MARK: Area sections
