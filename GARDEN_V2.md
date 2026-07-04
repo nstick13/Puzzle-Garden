@@ -268,8 +268,12 @@ plant→bed→area→world structure and camera.
 8. **Light & moments:** scene-wide time-of-day color grade over all layers; particles (pollen
    midday, fireflies at night); choreographed planting / bloom / area-unlock moments
    (1–2s, skippable, Reduce-Motion-safe).
-9. **Remaining area kits + map polish:** Flowerbeds, Orchard, Lily Pond kits (themed plants
-   ×3 states + scenery bands + **map vignette**), migrate legacy-art plants, faint turf seams.
+9. ✅ **Remaining area kits (DONE 2026-07-04):** Flowerbeds/Orchard/Pond painted kits imported
+   and wired — per-area grounds on parcels, map vignettes on all four tiles (procedural sprites
+   gone), all areas award painted stateful plants. Kits were Cowork-generated (regular ChatGPT
+   chat one-per-asset; agent-mode zip attempt FAILED — can't produce per-file transparent PNGs).
+   Remaining from this line: migrate legacy-art plants in old beds; per-area horizon bands are
+   deliberately unbuilt (world horizon is global/meadow until a focused-scene swap exists).
 
 Tester question answered by design (no backlog item): plants grow to a fixed `.complete` state
 (three authored stages) — long-term "aging" flavor could ride a future light-&-moments pass.

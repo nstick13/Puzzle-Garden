@@ -141,22 +141,12 @@ struct AreaPlot: View {
                     .frame(width: w * 0.94, height: h * 0.94)
                     .offset(y: 6)
 
-                // Grass surface: painted turf, washed with the area's own green so
-                // each parcel keeps its color identity until it gets a bespoke kit.
-                Image("meadow_layer_ground")
+                // Grass surface: the area's own painted turf from its art kit.
+                Image("\(area.id)_layer_ground")
                     .resizable()
                     .scaledToFill()
                     .frame(width: w * 0.94, height: h * 0.94)
                     .clipShape(shape)
-                    .overlay(
-                        shape
-                            .fill(LinearGradient(
-                                colors: [Color(hexString: area.scenery.grassTopHex),
-                                         Color(hexString: area.scenery.grassBottomHex)],
-                                startPoint: .top, endPoint: .bottom))
-                            .opacity(0.30)
-                            .frame(width: w * 0.94, height: h * 0.94)
-                    )
             }
             .frame(width: w, height: h)
         }
@@ -211,38 +201,12 @@ struct AreaPlot: View {
 
     @ViewBuilder
     private func themeDecor(width w: CGFloat, height h: CGFloat) -> some View {
-        switch area.id {
-        case "orchard":
-            ForEach(0..<3, id: \.self) { i in
-                TreeSprite(scale: 1.5)
-                    .position(x: w * (0.32 + Double(i) * 0.18), y: h * (0.5 + (i == 1 ? 0.06 : 0)))
-            }
-        case "pond":
-            ZStack {
-                Ellipse().fill(Color(hexString: "#7FB8C9"))
-                    .frame(width: w * 0.5, height: h * 0.3)
-                ForEach(0..<3, id: \.self) { i in
-                    Ellipse().fill(Color(hexString: "#6FAE63"))
-                        .frame(width: w * 0.1, height: h * 0.05)
-                        .offset(x: w * (Double(i) * 0.13 - 0.13), y: h * (i == 1 ? -0.03 : 0.02))
-                }
-            }
-            .position(x: w * 0.5, y: h * 0.52)
-        case "meadow":
-            ForEach(0..<6, id: \.self) { i in
-                FlowerTuft()
-                    .scaleEffect(1.3)
-                    .position(x: w * (0.24 + Double(i % 3) * 0.18),
-                              y: h * (0.44 + Double(i / 3) * 0.16))
-            }
-        default: // flowerbeds
-            ForEach(0..<5, id: \.self) { i in
-                FlowerTuft()
-                    .scaleEffect(1.4)
-                    .position(x: w * (0.26 + Double(i) * 0.12),
-                              y: h * (0.5 + (i % 2 == 0 ? 0.04 : -0.04)))
-            }
-        }
+        // Painted map vignette from the area's art kit (ART_PIPELINE.md).
+        Image("\(area.id)_vignette_map")
+            .resizable()
+            .scaledToFit()
+            .frame(width: w * 0.56)
+            .position(x: w * 0.5, y: h * 0.56)
     }
 
     // MARK: Near layer — the real, tendable beds laid into the parcel

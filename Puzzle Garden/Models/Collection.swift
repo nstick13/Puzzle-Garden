@@ -171,7 +171,7 @@ struct GardenPackage: CollectionPackage {
             bedNames: ["Wildflower bed", "Herb corner", "Flower patch"],
             scenery: AreaScenery(grassTopHex: "#BCD892", grassBottomHex: "#9EC576",
                                  fenceHex: "#F2E9CF", shrubHex: "#739E57"),
-            pools: [.sprig: PlantAsset.easy, .bloom: PlantAsset.medium, .specimen: PlantAsset.hard],
+            pools: [.sprig: FlowerbedsArt.plants, .bloom: FlowerbedsArt.plants, .specimen: FlowerbedsArt.plants],
             emojiPools: [.sprig: PlantEmoji.easy, .bloom: PlantEmoji.medium, .specimen: PlantEmoji.hard]
         ),
         GardenArea(
@@ -179,7 +179,7 @@ struct GardenPackage: CollectionPackage {
             bedNames: ["Orchard row", "Apple corner", "Blossom walk"],
             scenery: AreaScenery(grassTopHex: "#AEC97E", grassBottomHex: "#8EB35E",
                                  fenceHex: "#EAD9B0", shrubHex: "#6E9A4A"),
-            pools: [.sprig: PlantAsset.easy, .bloom: PlantAsset.hard, .specimen: PlantAsset.hard],
+            pools: [.sprig: OrchardArt.plants, .bloom: OrchardArt.plants, .specimen: OrchardArt.plants],
             emojiPools: [.sprig: PlantEmoji.easy, .bloom: PlantEmoji.hard, .specimen: PlantEmoji.hard]
         ),
         GardenArea(
@@ -187,7 +187,7 @@ struct GardenPackage: CollectionPackage {
             bedNames: ["Lily shallows", "Reed bank", "Willow edge"],
             scenery: AreaScenery(grassTopHex: "#AFD0A6", grassBottomHex: "#8FC0A0",
                                  fenceHex: "#E6EAD0", shrubHex: "#5FA07A"),
-            pools: [.sprig: PlantAsset.easy, .bloom: PlantAsset.medium, .specimen: PlantAsset.medium],
+            pools: [.sprig: PondArt.plants, .bloom: PondArt.plants, .specimen: PondArt.plants],
             emojiPools: [.sprig: PlantEmoji.easy, .bloom: PlantEmoji.medium, .specimen: PlantEmoji.medium]
         ),
         GardenArea(
@@ -227,6 +227,30 @@ enum MeadowArt {
         "meadow_plant_buttercup", "meadow_plant_lupine",
     ]
     static let decor = ["meadow_decor_birdbath", "meadow_decor_lantern", "meadow_decor_bench"]
+}
+
+enum FlowerbedsArt {
+    static let plants = [
+        "flowerbeds_plant_rose", "flowerbeds_plant_tulip", "flowerbeds_plant_hydrangea",
+        "flowerbeds_plant_foxglove", "flowerbeds_plant_marigold",
+    ]
+    static let decor = ["flowerbeds_decor_watering_can", "flowerbeds_decor_trellis", "flowerbeds_decor_beehive"]
+}
+
+enum OrchardArt {
+    static let plants = [
+        "orchard_plant_apple", "orchard_plant_cherry", "orchard_plant_pear",
+        "orchard_plant_plum", "orchard_plant_peach",
+    ]
+    static let decor = ["orchard_decor_ladder", "orchard_decor_basket", "orchard_decor_swing"]
+}
+
+enum PondArt {
+    static let plants = [
+        "pond_plant_waterlily", "pond_plant_lotus", "pond_plant_iris",
+        "pond_plant_cattail", "pond_plant_forgetmenot",
+    ]
+    static let decor = ["pond_decor_footbridge", "pond_decor_rowboat", "pond_decor_birdhouse"]
 }
 
 // MARK: - Garden area descriptor
