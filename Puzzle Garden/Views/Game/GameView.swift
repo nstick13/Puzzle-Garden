@@ -5,6 +5,9 @@ struct GameView: View {
     @State private var conflictTrigger = false   // drives shake animation
     @State private var shareImage: UIImage?
     @State private var isLoadingNext = false      // generating the next Free Play puzzle
+    /// Grid size for the next Free Play puzzle — changeable right on the win
+    /// overlay, so switching sizes never needs a trip back to Home.
+    @State private var nextSize: GridSize
     @State private var confirmClear = false
     /// The seed just chosen from this win's offer (drives the planted confirmation).
     @State private var plantedSeed: SeedOption?
@@ -25,6 +28,7 @@ struct GameView: View {
     /// survives back-navigation and can be resumed from Home.
     init(game: GameState, isDaily: Bool = false, playerData: PlayerData) {
         _game = State(initialValue: game)
+        _nextSize = State(initialValue: game.puzzle.difficulty)
         self.isDaily = isDaily
         self.playerData = playerData
     }
@@ -283,19 +287,45 @@ struct GameView: View {
                             primaryButtonLabel(Text("Continue"))
                         }
                     } else {
-                        // Free Play is unlimited — keep the player going without a trip home.
-                        Button { loadNextPuzzle() } label: {
-                            primaryButtonLabel(
-                                Group {
-                                    if isLoadingNext {
-                                        ProgressView().tint(.white)
-                                    } else {
-                                        Text("Next Puzzle")
+                        // Free Play is unlimited — keep the player going without a trip
+                        // home. The size chip beside the button switches grids in place.
+                        HStack(spacing: 10) {
+                            Button { loadNextPuzzle() } label: {
+                                primaryButtonLabel(
+                                    Group {
+                                        if isLoadingNext {
+                                            ProgressView().tint(.white)
+                                        } else {
+                                            Text("Next Puzzle")
+                                        }
+                                    }
+                                )
+                            }
+                            .disabled(isLoadingNext)
+
+                            Menu {
+                                Picker("Grid size", selection: $nextSize) {
+                                    ForEach(GridSize.allCases, id: \.self) { size in
+                                        Text(size.label).tag(size)
                                     }
                                 }
-                            )
+                            } label: {
+                                HStack(spacing: 4) {
+                                    Text(nextSize.label)
+                                    Image(systemName: "chevron.up.chevron.down")
+                                        .font(.system(size: 10, weight: .semibold))
+                                }
+                                .font(.system(.headline, design: .rounded))
+                                .foregroundStyle(Color(red: 0.25, green: 0.50, blue: 0.28))
+                                .padding(.horizontal, 14)
+                                .padding(.vertical, 14)
+                                .background(
+                                    RoundedRectangle(cornerRadius: 14)
+                                        .fill(Color(red: 0.25, green: 0.50, blue: 0.28).opacity(0.12))
+                                )
+                            }
+                            .accessibilityLabel("Next puzzle size, \(nextSize.label)")
                         }
-                        .disabled(isLoadingNext)
 
                         Button {
                             playerData.resolvePendingSeedOffer()
@@ -452,11 +482,11 @@ struct GameView: View {
         game.startTimer()
     }
 
-    /// Generates the next Free Play puzzle at the same size (off the main thread — banked 9×9 is
+    /// Generates the next Free Play puzzle at the chosen size (off the main thread — banked 9×9 is
     /// instant, smaller sizes generate live) and swaps it in.
     private func loadNextPuzzle() {
         playerData.resolvePendingSeedOffer()
-        let difficulty = game.puzzle.difficulty
+        let difficulty = nextSize
         isLoadingNext = true
         Task.detached(priority: .userInitiated) {
             let seed = UInt64(Date().timeIntervalSince1970 * 1000)
