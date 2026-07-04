@@ -293,6 +293,71 @@ Tester question answered by design (no backlog item): plants grow to a fixed `.c
 
 ---
 
+# Roadmap 2026-07-04 — pacing tune, endgame, commerce (user + Claude design session)
+
+**Framing:** the puzzle is the game; the garden is the diary of your play. Every mechanic is
+tested against: *does this make tomorrow's visit better, or let you skip tomorrow?* The
+calendar growth gate is the retention hook — nothing may bypass it wholesale.
+
+**Pacing math (as built):** 60 plots (4 areas × 3 beds × 5). Free daily-only ≈ 1 seed/day →
+~2 months to fill (good arc). Paid casual (3 wins/day) ≈ **also** 1 seed/day because the meter
+zeroes at midnight (bug → item 1). Power user (20 wins/day) ≈ 5 seeds/day → ~12 days → endgame
+cliff (items 4–7). Species are front-loaded: 5 species per 15-plot area means ~⅔ of planting
+is duplicates — acceptable (composition + goldens carry it); widen species per area as free
+content drops post-launch, NOT by resizing the garden.
+
+## Pacing tune (small, build first — one commit)
+
+1. **Watering-can carryover.** As a paying casual (2–4 wins/day), I want meter progress to
+   survive overnight, so every win moves my garden and paying visibly outpaces free play.
+   *Stop zeroing `meterFill` on day rollover; goal escalation stays per-day. Free daily-only
+   pace unchanged.*
+2. **Daily discovery seed.** As a free daily player, I want the daily's offer to always
+   include an undiscovered species, so every day gives collection progress. *Herbarium-aware
+   dedupe when composing the daily win's offer; normal picks once the area is fully discovered.*
+3. **Morning watering ritual.** As an invested player, I want to water ONE plant of my choice
+   per day to advance it one step, so opening the garden is a small daily ritual with a real
+   decision. *Overflow wins fill the can; strictly one plant / one step / once per calendar
+   day. Never purchasable, never stacked. (Rejected: water as accumulating resource /
+   growth-skipping — kills the calendar gate, smells like an energy system.)*
+   *(Also rejected: "finished plant grants a seed" — rewards flow one direction, puzzles → garden.)*
+
+## Endgame (the paid garden story: taller, shinier, longer)
+
+4. **Specimen flora — "bigger puzzles grow grander plants."** As a Full Access player, I want
+   7×7+ wins to offer specimen species (flowering trees with presence) small grids never grow,
+   so my garden looks *different*, not just fuller. As a free player, I want to see specimen
+   silhouettes in the Herbarium, so I know what bigger puzzles grow before I buy. *Tier
+   plumbing (`CollectibleTier`) already exists end-to-end — the painted pools flattened it;
+   needs 1–2 specimen species art per area, pooled at `.specimen` only. Daily is 5×5, so
+   specimens are de-facto Full Access flora without ever selling a seed. This is the paid
+   keystone — as built today, paying = same garden faster, which just reaches the cliff sooner.*
+5. **Golden herbarium page.** As a collector, I want a visible gold-completion page, so golden
+   seeds are a tracked long-arc chase, not a lucky accident.
+6. **Seasons.** As a player who filled the garden, I want the world to archive as a keepsake
+   album and reopen with seasonal palette variants, so finishing is a milestone, not an ending.
+   *Palette-variant art via the existing pipeline; album = snapshot gallery of past seasons.
+   This is the content treadmill.*
+7. **Mastery track.** As a power solver, I want time medals, flawless badges, and Thorns
+   recognition, so heavy play has a pride axis that doesn't inflate the garden.
+
+## Commerce (one-time only — NEVER sell seeds, water, growth skips, or golden odds)
+
+8. **Collection packages** (La Cucina, Night Sky, Aquarium; $1.99–2.99): fresh scene, species,
+   décor, and puzzle markers. The Scene+Collectible+Set+Skin pattern was built for this —
+   flagship upsell.
+9. **Companion pack:** choose your garden critter (corgi, duck, rabbit…). Pure cosmetic,
+   rides `AmbientConfig`.
+10. **Area expansions** (Greenhouse, Rock Garden) — small packs or one "Gardener's Almanac"
+    upgrade.
+11. **10×10 Grandmaster weekly drops** — premium tier, offline generation pipeline (already
+    in HANDOFF backlog).
+
+**Build order:** 1→2→3 as one "pacing tune" commit; 4 next (paid keystone, mostly art);
+5–7 as they fit; 8–11 as post-launch revenue beats.
+
+---
+
 # Roadmap (designed 2026-06-24, NOT yet built)
 
 ## Onboarding: "You never have to guess" — animated deduction page
