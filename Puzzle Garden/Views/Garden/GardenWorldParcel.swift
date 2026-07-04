@@ -102,6 +102,12 @@ struct AreaPlot: View {
                 nearLayer
                     .opacity(detail)
                     .allowsHitTesting(detail > 0.5)
+
+                // Décor sits on the parcel grass, above the beds so it stays
+                // grabbable — free placement, no fail state.
+                decorLayer
+                    .opacity(detail)
+                    .allowsHitTesting(detail > 0.5)
             }
         }
         // Contain everything within the plot so beds/decor never spill onto the map.
@@ -230,6 +236,58 @@ struct AreaPlot: View {
         .onChange(of: completedSignature) { checkCelebrations() }
     }
 
+    // MARK: Décor layer (earned pieces, freely placeable on the grass)
+
+    private var decorLayer: some View {
+        GeometryReader { geo in
+            let w = geo.size.width
+            let h = geo.size.height
+            ZStack {
+                ForEach(playerData.placedDecor(inArea: area.id)) { item in
+                    DecorPieceView(item: item, parcel: geo.size) { x, y in
+                        playerData.moveDecor(id: item.id, x: x, y: y)
+                    } onReturn: {
+                        playerData.returnDecorToBasket(id: item.id)
+                        HapticsManager.shared.hapticDigMark()
+                    }
+                }
+
+                let basket = playerData.basketDecor(inArea: area.id)
+                if !basket.isEmpty {
+                    basketButton(count: basket.count)
+                        .position(x: w * 0.11, y: h * 0.94)
+                }
+            }
+            .frame(width: w, height: h)
+        }
+    }
+
+    private func basketButton(count: Int) -> some View {
+        Button {
+            playerData.placeNextDecor(inArea: area.id)
+            HapticsManager.shared.hapticFlowerPlaced()
+        } label: {
+            ZStack(alignment: .topTrailing) {
+                Image(systemName: "basket.fill")
+                    .font(.system(size: 19, weight: .semibold))
+                    .foregroundStyle(Garden.inkSoft)
+                    .frame(width: 46, height: 46)
+                    .background(
+                        Circle().fill(Garden.cream.opacity(0.94))
+                            .shadow(color: .black.opacity(0.14), radius: 5, y: 2)
+                    )
+                Text("\(count)")
+                    .font(.system(size: 11, weight: .bold, design: .rounded))
+                    .foregroundStyle(.white)
+                    .frame(width: 18, height: 18)
+                    .background(Circle().fill(Garden.leaf))
+                    .offset(x: 4, y: -3)
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Place décor, \(count) in basket")
+    }
+
     // MARK: Bed interaction (lifted from the old AreaSceneView)
 
     private func handleTap(setID: String, slot: Int, hasPlant: Bool) {
@@ -261,6 +319,44 @@ struct AreaPlot: View {
             celebratingBedID = nil
             checkCelebrations()
         }
+    }
+}
+
+// MARK: - One draggable décor piece
+
+private struct DecorPieceView: View {
+    let item: DecorItem
+    let parcel: CGSize
+    var onMove: (Double, Double) -> Void
+    var onReturn: () -> Void
+
+    @State private var dragOffset: CGSize = .zero
+
+    var body: some View {
+        Image(item.assetName)
+            .resizable()
+            .scaledToFit()
+            .frame(width: 76, height: 76)
+            .shadow(color: .black.opacity(dragOffset == .zero ? 0.15 : 0.3),
+                    radius: dragOffset == .zero ? 3 : 8,
+                    y: dragOffset == .zero ? 3 : 8)
+            .scaleEffect(dragOffset == .zero ? 1 : 1.1)
+            .position(x: parcel.width * item.x + dragOffset.width,
+                      y: parcel.height * item.y + dragOffset.height)
+            .animation(.spring(response: 0.3, dampingFraction: 0.7), value: dragOffset == .zero)
+            // Drag to rearrange; double-tap tucks the piece back into the basket.
+            .onTapGesture(count: 2) { onReturn() }
+            .gesture(
+                DragGesture(minimumDistance: 2)
+                    .onChanged { dragOffset = $0.translation }
+                    .onEnded { v in
+                        let nx = Double((parcel.width * item.x + v.translation.width) / parcel.width)
+                        let ny = Double((parcel.height * item.y + v.translation.height) / parcel.height)
+                        dragOffset = .zero
+                        onMove(nx, ny)
+                    }
+            )
+            .accessibilityLabel(SpeciesName.displayName(for: item.assetName))
     }
 }
 

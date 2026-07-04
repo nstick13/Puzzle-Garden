@@ -6,7 +6,12 @@ struct GameView: View {
     @State private var shareImage: UIImage?
     @State private var isLoadingNext = false      // generating the next Free Play puzzle
     @State private var confirmClear = false
+    /// The seed just chosen from this win's offer (drives the planted confirmation).
+    @State private var plantedSeed: SeedOption?
     @AppStorage("showRules") private var showRules = true
+    /// The player's chosen "winning plant" — the marker placed on solved cells.
+    /// Picked in the Herbarium; defaults to the classic leaf.
+    @AppStorage("winningMarker") private var winningMarker = PuzzleMarker.defaultRaw
     // Thorns mode: hide solution-based feedback (wrong-✗, shake, correct-pop).
     // Generation fairness is untouched — every board stays no-guess solvable.
     @AppStorage("hardMode") private var hardMode = false
@@ -76,7 +81,12 @@ struct GameView: View {
             wireWin(game)
             game.startTimer()
         }
-        .onDisappear { game.stopTimer() }
+        .onDisappear {
+            game.stopTimer()
+            // Never strand a granted seed: leaving the screen with the offer open
+            // plants one at random.
+            playerData.resolvePendingSeedOffer()
+        }
         .task(id: game.showWin) {
             guard game.showWin else { return }
             shareImage = ShareCardView(puzzle: game.puzzle, elapsedSeconds: game.elapsedSeconds).rendered()
@@ -178,7 +188,8 @@ struct GameView: View {
                             isConflict: game.conflicts.contains(coord),
                             isCorrect:  (isFlower && !hardMode) ? game.puzzle.solution[row][col] == 1 : nil,
                             size:       cellSize,
-                            popAnimation: !hardMode && game.correctPlacement == coord
+                            popAnimation: !hardMode && game.correctPlacement == coord,
+                            marker:     PuzzleMarker.parse(winningMarker)
                         )
                         // Double tap = guess (plant a flower). Single tap = rule the
                         // square out. The count:2 gesture is declared first so SwiftUI
@@ -247,26 +258,25 @@ struct GameView: View {
                     .transition(.scale.combined(with: .opacity))
                 }
 
-                if let plant = playerData.lastAwardedPlant {
-                    HStack(spacing: 8) {
-                        Text(plant.emoji)
-                            .font(.system(size: 32))
-                        Text("Plant earned!")
-                            .font(.system(.subheadline, design: .rounded))
-                            .foregroundStyle(Color(red: 0.30, green: 0.22, blue: 0.14))
-                    }
-                    .padding(.horizontal, 20)
-                    .padding(.vertical, 10)
-                    .background(
-                        RoundedRectangle(cornerRadius: 14)
-                            .fill(Color(red: 0.25, green: 0.50, blue: 0.28).opacity(0.12))
-                    )
+                // The desire loop: a seed choice when one is due, the planted
+                // confirmation right after choosing, or the watering-can meter.
+                if let offer = playerData.pendingSeedOffer {
+                    SeedOfferView(offer: offer) { choose($0, from: offer) }
+                        .transition(.scale(scale: 0.9).combined(with: .opacity))
+                } else if let planted = plantedSeed {
+                    plantedConfirmation(planted)
+                        .transition(.scale(scale: 0.9).combined(with: .opacity))
+                } else if playerData.winsToday > 1 {
+                    WateringCanMeter(fill: playerData.meterFill,
+                                     goal: playerData.meterGoal,
+                                     winsLeft: playerData.winsUntilNextSeed)
                 }
 
                 VStack(spacing: 10) {
                     if isDaily {
                         // Daily is one-per-day — just return to the garden/home.
                         Button {
+                            playerData.resolvePendingSeedOffer()
                             GameSession.shared.end()
                             dismiss()
                         } label: {
@@ -288,6 +298,7 @@ struct GameView: View {
                         .disabled(isLoadingNext)
 
                         Button {
+                            playerData.resolvePendingSeedOffer()
                             GameSession.shared.end()
                             dismiss()
                         } label: {
@@ -303,7 +314,58 @@ struct GameView: View {
                 .padding(.top, 8)
             }
             .padding(32)
+            .animation(.spring(response: 0.4, dampingFraction: 0.8), value: plantedSeed)
         }
+    }
+
+    /// Plant the tapped seed and flip to the confirmation moment.
+    private func choose(_ option: SeedOption, from offer: SeedOffer) {
+        plantedSeed = option
+        playerData.plantSeed(option)
+        SoundManager.shared.playFlowerPlaced()
+        HapticsManager.shared.hapticFlowerPlaced()
+    }
+
+    /// The reward chip doubles as the deep link to the payoff: tapping it jumps to
+    /// the Garden tab and flies the camera to the area the seed landed in.
+    private func plantedConfirmation(_ seed: SeedOption) -> some View {
+        Button {
+            let area = playerData.lastPlantedAreaIndex
+            GameSession.shared.end()
+            dismiss()
+            AppNavigation.shared.openGarden(focusingArea: area)
+        } label: {
+            HStack(spacing: 10) {
+                SeedArtView(assetBase: seed.assetBase, emoji: seed.emoji, sideLength: 40)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(seed.isRare
+                         ? "Golden \(SpeciesName.displayName(for: seed.assetBase).lowercased()) planted!"
+                         : "\(SpeciesName.displayName(for: seed.assetBase)) planted!")
+                        .font(.system(.subheadline, design: .rounded).bold())
+                        .foregroundStyle(Color(red: 0.20, green: 0.38, blue: 0.22))
+                    HStack(spacing: 3) {
+                        Text("See it in your garden")
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 9, weight: .semibold))
+                    }
+                    .font(.system(.caption, design: .rounded))
+                    .foregroundStyle(Color(red: 0.45, green: 0.35, blue: 0.25))
+                }
+                if seed.isRare {
+                    Image(systemName: "sparkles")
+                        .foregroundStyle(Garden.gold)
+                }
+            }
+            .padding(.horizontal, 20)
+            .padding(.vertical, 12)
+            .background(
+                RoundedRectangle(cornerRadius: 14)
+                    .fill(seed.isRare
+                          ? Garden.gold.opacity(0.18)
+                          : Color(red: 0.25, green: 0.50, blue: 0.28).opacity(0.12))
+            )
+        }
+        .buttonStyle(.plain)
     }
 
     // MARK: - Share text
@@ -384,6 +446,7 @@ struct GameView: View {
         let next = GameState(puzzle: puzzle)
         wireWin(next)
         shareImage = nil
+        plantedSeed = nil
         game = next
         GameSession.shared.replace(next)   // keep Home's Resume pointing at the live board
         game.startTimer()
@@ -392,6 +455,7 @@ struct GameView: View {
     /// Generates the next Free Play puzzle at the same size (off the main thread — banked 9×9 is
     /// instant, smaller sizes generate live) and swaps it in.
     private func loadNextPuzzle() {
+        playerData.resolvePendingSeedOffer()
         let difficulty = game.puzzle.difficulty
         isLoadingNext = true
         Task.detached(priority: .userInitiated) {

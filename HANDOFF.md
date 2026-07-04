@@ -33,18 +33,15 @@ and the core differentiator vs. the Meowdoku/Starstruck/Queens clone market.
   - Both hosted via **GitHub Pages** (serving from `main` `/docs`). App Privacy = "Data Not Collected".
   - 13" iPad screenshots captured from the iPad Pro 13-inch (M5) simulator.
 - **v2 garden redesign** in progress on the `v2` branch (zoom-out garden world: per-area flora/scenery, parcels, ambient life). Versioned **2.0**; `main` stays **1.0**.
-- **v2 "award-level" visual overhaul underway (2026-07-03, uncommitted).** Decisions: AI-generated
-  hand-curated art (see `ART_PIPELINE.md`), player agency = seed choice + placeable décor, full
-  render-layer replacement keeping the plant→bed→area→world structure. Done so far: art pipeline
-  (`ART_PIPELINE.md` + `tools/import_art.py` + gitignored `art-staging/`), the complete **Meadow
-  kit** imported (23 imagesets in `Assets.xcassets/Garden/Meadow/`: 4 parallax scenery layers,
-  5 wildflowers × 3 growth states, 3 décor), stateful per-state art rendering
-  (`Collectible.hasStatefulArt`/`stateAssetName`, Meadow pools → `MeadowArt.plants`), painted
-  world (tiled turf `WorldGround`, painted parcel islands with area tint, screen-space parallax
-  horizon `paintedHorizon` + foreground `fringeLayer` in `GardenWorldView.swift`). Verified on
-  simulator. **⚠️ `ContentView.swift` carries a temp verify patch (opens on Garden, skips
-  onboarding/launch) — revert before committing.** Full status + next steps: `GARDEN_V2.md`
-  §"2026-07-03 overhaul".
+- **v2 "award-level" overhaul functionally complete (2026-07-04).** All four painted area kits
+  wired; desire loop shipped (post-win **seed choice** with golden/PB-guaranteed rares,
+  **Herbarium** journal, placeable **décor** earned per bloomed bed), **watering-can** reward
+  pacing, **garden guide** walkthrough + persistent "?" help, time-of-day **light grade** +
+  pollen/firefly particles, Home resume-card **cat nap**, legacy-art plants migrated to painted
+  species, and the **player-chosen winning plant** (puzzle marker picked in the Herbarium,
+  `@AppStorage("winningMarker")`). Builds clean; unit tests pass. Full record: `GARDEN_V2.md`
+  §"2026-07-03 overhaul". Open threads: per-area horizon bands, bloom/area-unlock cinematics,
+  TestFlight dogfood.
 - **TestFlight workflow for v2:** Xcode Cloud workflow scoped to the `v2` branch only → Archive →
   TestFlight *Internal Testing* (group "Dev"). Pushes to `main` never trigger it; build numbers
   auto-increment. App has zero dependencies, so no `ci_scripts/` needed.

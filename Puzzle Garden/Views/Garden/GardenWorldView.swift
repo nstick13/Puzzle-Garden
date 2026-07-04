@@ -72,6 +72,11 @@ private struct GardenWorldCanvas: View {
     @State private var showShare = false
     @Environment(\.displayScale) private var displayScale
 
+    // Herbarium + garden guide ("?" help)
+    @State private var showHerbarium = false
+    @State private var showGuide = false
+    @AppStorage("hasSeenGardenGuide") private var hasSeenGardenGuide = false
+
     private var areas: [GardenArea] { playerData.gardenAreas }
 
     var body: some View {
@@ -109,8 +114,23 @@ private struct GardenWorldCanvas: View {
                 }
                 .frame(width: s.width, height: s.height)
 
+                // Light & moments: one time-of-day grade over every layer, then
+                // the particles that live in that light (pollen / fireflies).
+                lightGrade(screen: s)
+                ParticleLayer(reduceMotion: reduceMotion)
+                    .frame(width: s.width, height: s.height)
+
                 hud(screen: s)
                     .frame(width: s.width, height: s.height, alignment: .top)
+
+                if showGuide {
+                    GardenGuideView {
+                        withAnimation(.easeOut(duration: 0.25)) { showGuide = false }
+                        hasSeenGardenGuide = true
+                    }
+                    .frame(width: s.width, height: s.height)
+                    .zIndex(3)
+                }
             }
             .frame(width: s.width, height: s.height, alignment: .topLeading)
             .clipped()
@@ -118,11 +138,38 @@ private struct GardenWorldCanvas: View {
             .onAppear {
                 screen = s
                 if !didInit { initCamera(s); didInit = true }
+                if !hasSeenGardenGuide { showGuide = true }
+                // Deep link from the win overlay's "See it in your garden":
+                // fly to the area the seed just landed in. Small delay so the
+                // tab switch settles and the flight reads as a moment.
+                if let k = AppNavigation.shared.consumeGardenFocus() {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                        focus(k, screen: s)
+                    }
+                }
             }
         }
         .sheet(isPresented: $showShare) {
             if let img = shareImage { ShareSheet(items: [img]) }
         }
+        .sheet(isPresented: $showHerbarium) {
+            HerbariumView(playerData: playerData)
+        }
+    }
+
+    /// Scene-wide time-of-day wash — multiply blend so painted layers keep their
+    /// texture; refreshed every couple of minutes with the sky.
+    private func lightGrade(screen s: CGSize) -> some View {
+        TimelineView(.periodic(from: .now, by: 120)) { ctx in
+            let sky = SkyModel(date: ctx.date)
+            Rectangle()
+                .fill(sky.gradeColor)
+                .opacity(sky.gradeOpacity)
+                .blendMode(.multiply)
+                .frame(width: s.width, height: s.height)
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 
     // A soft sky wash behind everything so the map never sits on black during a zoom.
@@ -390,7 +437,12 @@ private struct GardenWorldCanvas: View {
                     hudButton(system: "square.and.arrow.up") { shareArea(k) }
                         .transition(.scale.combined(with: .opacity))
                 } else {
-                    Spacer().frame(width: 44)
+                    // Overview: the journal and the garden guide.
+                    VStack(spacing: 8) {
+                        hudButton(system: "book.closed.fill") { showHerbarium = true }
+                        hudButton(system: "questionmark") { showGuide = true }
+                    }
+                    .transition(.scale.combined(with: .opacity))
                 }
             }
             .padding(.horizontal, 16)

@@ -2,10 +2,13 @@
 
 Branch: `v2.0-garden-redesign` (shipped to `main`). Companion: `ILLUSTRATION.md` (art token contract).
 
-> **Status (2026-07-03):** the 2026-06-24 roadmap at the bottom (onboarding deduction page +
-> garden world zoom-out areas) is **built**. Active work is the **award-level overhaul** —
-> see §"2026-07-03 overhaul" below for what's done (art pipeline, Meadow kit, painted parallax
-> world) and what's next (desire loop, reward pacing, light & moments, remaining area kits).
+> **Status (2026-07-04):** the 2026-06-24 roadmap at the bottom (onboarding deduction page +
+> garden world zoom-out areas) is **built**, and the **award-level overhaul is functionally
+> complete** — art pipeline + all four painted area kits, painted parallax world, desire loop
+> (seed choice / Herbarium / décor), watering-can pacing, garden guide + "?" help, time-of-day
+> grade + particles, legacy-art migration, and the player-chosen puzzle marker. See §"2026-07-03
+> overhaul" for the item-by-item record. Open threads: per-area horizon bands, bloom/area-unlock
+> cinematics, on-device dogfood via TestFlight.
 
 ## Why
 
@@ -235,45 +238,55 @@ plant→bed→area→world structure and camera.
    singleton owns the live `GameState`; Home shows a Resume card (with paused time), Today's
    Puzzle resumes an underway daily instead of resetting, win dismissal ends the session, and
    stale dailies from a previous day are never offered. Checking your garden mid-solve is free.
-3. **Desire loop:** post-win **seed choice** (offer 3, occasional rare with shimmer — replaces
-   blind auto-award in `awardCollectible`); **Herbarium** collection journal (earned = painted,
-   unearned = sketch silhouette; per area); **décor placement** (earned at bed/area milestones
-   from `MeadowArt.decor`, freely placeable on parcel grass; needs persistence).
-   **Beat-your-best-time reward folds in here (user + tester):** a PB guarantees the rare/golden
-   seed in that win's offer — the "special plant when you beat your time."
-   No currency — direct choice rewards only (cozy, no economy balancing).
-   (Also answers the tester's "is rearranging all I can do?" — placement, choice, and
-   collection-hunting become the garden verbs.)
-4. **Garden onboarding + persistent help (user, 2026-07-03).** Nothing currently explains how
-   the garden works. Build a **first-open garden walkthrough** (gentle, 3–4 beats over the live
-   scene: solve → plant; seeds grow one step per day you return; beds bloom into areas; tap to
-   rearrange / place décor) that then **stays available as a "?" help button** in the garden HUD.
-   Ship alongside (3) so it teaches the final verbs once — seed choice, herbarium, décor — and
-   keep wilting copy warm ("it perks up when you return", never a threat). Distinct from the app
-   onboarding pages: this lives in the garden, over the real garden.
-5. **Reward pacing — watering can (user-confirmed 2026-07-03, BUILD with/right after (3)).**
-   Paces the garden for intense players (the 350-games tester) without limiting play: first win
-   of the day = instant seed choice; further wins fill a visible **watering-can meter** (3 wins,
-   then 5, capped) toward the next choice; rare odds rise with same-day wins (pity) so grinding
-   chases quality; growth stays calendar-gated. Mastery axis (time medals, flawless solves,
-   10×10 drops) absorbs the rest. Copy must never read as an energy system — play is unlimited,
-   only the reward cadence is paced ("your garden is well watered 🌿 — next seed: 3 wins").
+3. ✅ **Desire loop (DONE 2026-07-04):** post-win **seed choice** (`SeedOffer`/`SeedOption` in
+   Collection.swift, `makeSeedOffer`/`plantSeed` in PlayerData, `SeedOfferView` in
+   Views/Game/SeedChoiceView.swift — 3 species from the bed being filled, golden option with
+   pulsing shimmer; a PB sets `rareGuaranteed` so the golden seed is guaranteed in the next
+   offer; golden plants keep a gold glow + sparkle in the garden and a gold star in the
+   Herbarium). **Herbarium** (Views/Garden/HerbariumView.swift, book button in the garden HUD:
+   per-area grids, earned = painted, unearned = desaturated silhouette + "???", décor row,
+   found-count). **Décor placement** (`DecorItem` persisted in PlayerData; one piece per bloomed
+   bed in pool order via `reconcileDecorAwards`; basket button on the focused parcel places the
+   next piece; drag to move — clamped to the parcel — double-tap returns it to the basket).
+   Unchosen offers are never lost: dismissing the win overlay plants one at random
+   (`resolvePendingSeedOffer`). No currency.
+4. ✅ **Garden onboarding + persistent help (DONE 2026-07-04):** `GardenGuideView` — 4 beats over
+   the live scene (solve→seed choice, daily growth, golden/watering-can, décor+Herbarium+marker
+   +warm wilting note), fires on first garden open (`hasSeenGardenGuide`) and stays available
+   from the "?" HUD button at overview zoom.
+5. ✅ **Watering-can pacing (DONE 2026-07-04):** `advanceWateringCan` in PlayerData — first win
+   of the day = instant seed choice; then a 3-win meter, then 5 (capped), persisted
+   (`wateringDate/winsToday/meterFill/meterGoal`). Golden odds rise 5%/same-day win from a 10%
+   base (cap 50%). `WateringCanMeter` in the win overlay: "Your garden is well watered 🌿 —
+   next seed choice: N more wins" — never energy-system copy; play stays unlimited.
 6. ✅ **Hard mode (DONE 2026-07-03):** "Thorns mode" toggle in Settings › Challenge — hides all
    solution-based feedback (wrong-✗, shake, correct-pop; placement sound is identical either
    way so audio can't leak correctness). Generation fairness untouched. Also shipped in this
    batch: spoiler-free daily share text (time + streak, no grid — HANDOFF backlog #1) and a
    turf-seam softening wash on WorldGround.
-7. **Pause delight (user + tester):** a small fun visual on the pause overlay — the cat wanders
-   in, curls up, and naps until you resume. Cheap, on-brand, rides with any batch.
-8. **Light & moments:** scene-wide time-of-day color grade over all layers; particles (pollen
-   midday, fireflies at night); choreographed planting / bloom / area-unlock moments
-   (1–2s, skippable, Reduce-Motion-safe).
+7. ✅ **Pause delight (DONE 2026-07-04):** the cat naps ("z z") perched on Home's Resume card
+   until you pick the puzzle back up.
+8. ✅ **Light & moments (DONE 2026-07-04, first pass):** scene-wide time-of-day grade
+   (`SkyModel.gradeColor/gradeOpacity`, multiply wash over all garden layers in
+   `GardenWorldView.lightGrade`); `ParticleLayer` — pollen motes at dawn/day, blinking
+   fireflies at dusk/night (Reduce-Motion-safe); planting moment = animated seed-choice →
+   "Planted!" confirmation in the win overlay. **Remaining from this line:** choreographed
+   in-garden bloom / area-unlock cinematics (beyond the existing sparkle burst).
 9. ✅ **Remaining area kits (DONE 2026-07-04):** Flowerbeds/Orchard/Pond painted kits imported
    and wired — per-area grounds on parcels, map vignettes on all four tiles (procedural sprites
    gone), all areas award painted stateful plants. Kits were Cowork-generated (regular ChatGPT
    chat one-per-asset; agent-mode zip attempt FAILED — can't produce per-file transparent PNGs).
-   Remaining from this line: migrate legacy-art plants in old beds; per-area horizon bands are
-   deliberately unbuilt (world horizon is global/meadow until a focused-scene swap exists).
+   ✅ Legacy-art plants migrated (2026-07-04): `migrateLegacyArt` in PlayerData swaps every
+   non-stateful collectible (v1 `Plants/*` SVGs / emoji-only) for a painted species from its
+   bed's owning area, deterministic off the collectible id — the whole garden is on painted art.
+   Still remaining from this line: per-area horizon bands are deliberately unbuilt (world
+   horizon is global/meadow until a focused-scene swap exists).
+10. ✅ **Choose your winning plant (user request, DONE 2026-07-04):** the marker placed on
+   puzzle cells is player-chosen. `PuzzleMarker` (CellView.swift) parses
+   `@AppStorage("winningMarker")` — `emoji:🌿` (default) or `asset:<speciesBase>` (renders the
+   painted `_complete` art at cell size). Picked in the **Herbarium**: tap any discovered plant
+   (or an emoji chip) to make it your winning plant; the current pick shows a checkmark +
+   preview. Ties collection-hunting directly to the puzzle board.
 
 Tester question answered by design (no backlog item): plants grow to a fixed `.complete` state
 (three authored stages) — long-term "aging" flavor could ride a future light-&-moments pass.

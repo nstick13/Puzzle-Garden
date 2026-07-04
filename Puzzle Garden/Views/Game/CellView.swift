@@ -16,6 +16,29 @@ let regionColors: [Color] = [
     Color(red: 0.93, green: 0.74, blue: 0.80),  // blush
 ]
 
+/// The player's "winning plant" — what gets placed on solution cells. Defaults to
+/// the classic leaf; any Herbarium-discovered species can be chosen instead.
+/// Stored in `@AppStorage("winningMarker")` as "emoji:🌿" or "asset:<speciesBase>".
+enum PuzzleMarker: Equatable {
+    case emoji(String)
+    case art(String)   // painted species base; renders "<base>_complete"
+
+    static let defaultRaw = "emoji:🌿"
+
+    static func parse(_ raw: String) -> PuzzleMarker {
+        if raw.hasPrefix("asset:") { return .art(String(raw.dropFirst(6))) }
+        if raw.hasPrefix("emoji:") { return .emoji(String(raw.dropFirst(6))) }
+        return .emoji("🌿")
+    }
+
+    var rawValue: String {
+        switch self {
+        case .emoji(let e): return "emoji:\(e)"
+        case .art(let a):   return "asset:\(a)"
+        }
+    }
+}
+
 struct CellView: View {
     let state: CellState
     let regionID: Int
@@ -23,6 +46,7 @@ struct CellView: View {
     let isCorrect: Bool?   // nil = not a flower; true/false = matches solution or not
     let size: CGFloat
     var popAnimation: Bool = false
+    var marker: PuzzleMarker = .emoji("🌿")
 
     @State private var scale: CGFloat = 1.0
 
@@ -56,8 +80,7 @@ struct CellView: View {
                         .font(.system(size: size * 0.38, weight: .semibold))
                         .foregroundStyle(Color.red)
                 } else {
-                    Text("🌿")
-                        .font(.system(size: size * 0.48))
+                    markerView
                         .shadow(color: .black.opacity(0.15), radius: 2, y: 1)
                         .scaleEffect(scale)
                 }
@@ -71,6 +94,19 @@ struct CellView: View {
             withAnimation(.spring(response: 0.35, dampingFraction: 0.5)) {
                 scale = 1.0
             }
+        }
+    }
+
+    @ViewBuilder
+    private var markerView: some View {
+        switch marker {
+        case .emoji(let e):
+            Text(e).font(.system(size: size * 0.48))
+        case .art(let base):
+            Image("\(base)_complete")
+                .resizable()
+                .scaledToFit()
+                .frame(width: size * 0.66, height: size * 0.66)
         }
     }
 

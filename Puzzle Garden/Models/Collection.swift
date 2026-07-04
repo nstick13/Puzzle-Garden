@@ -59,12 +59,110 @@ struct Collectible: Codable, Identifiable {
     var slot: Int
     var earnedDate: String
     var fromDaily: Bool
+    /// A golden seed — earned from a personal best or a lucky offer. Same species,
+    /// rendered with a golden shimmer; the Herbarium remembers it forever.
+    var isRare: Bool = false
 
     /// Painted v2 art ships per-state imagesets (`<base>_seed/_growing/_complete`,
     /// imported by tools/import_art.py). Legacy v1 art is a single image at `assetBase`.
     var hasStatefulArt: Bool { assetBase.contains("_plant_") }
     /// The imageset to render for the current growth state.
     var stateAssetName: String { hasStatefulArt ? "\(assetBase)_\(state.rawValue)" : assetBase }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, packageID, setID, assetBase, emoji, tier, state, slot
+        case earnedDate, fromDaily, isRare
+    }
+
+    init(id: UUID = UUID(), packageID: String, setID: String, assetBase: String,
+         emoji: String, tier: CollectibleTier, state: CollectibleState, slot: Int,
+         earnedDate: String, fromDaily: Bool, isRare: Bool = false) {
+        self.id = id
+        self.packageID = packageID
+        self.setID = setID
+        self.assetBase = assetBase
+        self.emoji = emoji
+        self.tier = tier
+        self.state = state
+        self.slot = slot
+        self.earnedDate = earnedDate
+        self.fromDaily = fromDaily
+        self.isRare = isRare
+    }
+
+    /// Tolerant decode: `isRare` was added after v2 shipped saves, so it must default
+    /// rather than fail on older files.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id         = try c.decode(UUID.self, forKey: .id)
+        packageID  = try c.decode(String.self, forKey: .packageID)
+        setID      = try c.decode(String.self, forKey: .setID)
+        assetBase  = try c.decode(String.self, forKey: .assetBase)
+        emoji      = try c.decode(String.self, forKey: .emoji)
+        tier       = try c.decode(CollectibleTier.self, forKey: .tier)
+        state      = try c.decode(CollectibleState.self, forKey: .state)
+        slot       = try c.decode(Int.self, forKey: .slot)
+        earnedDate = try c.decode(String.self, forKey: .earnedDate)
+        fromDaily  = try c.decode(Bool.self, forKey: .fromDaily)
+        isRare     = try c.decodeIfPresent(Bool.self, forKey: .isRare) ?? false
+    }
+}
+
+// MARK: - Seed choice (the desire loop)
+
+/// One plantable option in a post-win seed offer. Session-only — never persisted.
+struct SeedOption: Identifiable, Equatable {
+    let id = UUID()
+    /// Painted species base, e.g. "meadow_plant_poppy".
+    let assetBase: String
+    let emoji: String
+    /// Golden variant: shimmer in the offer, kept golden in the garden forever.
+    let isRare: Bool
+}
+
+/// A post-win "choose a seed" moment: three species from the bed you're filling,
+/// occasionally one of them golden. Replaces the blind auto-award.
+struct SeedOffer: Equatable {
+    let options: [SeedOption]
+    let tier: CollectibleTier
+    let fromDaily: Bool
+    /// Where the chosen seed will be planted ("Poppy hollow") — for the confirmation.
+    let bedDisplayName: String
+}
+
+// MARK: - Décor (earned at bed milestones, freely placeable)
+
+/// A placeable décor piece. Earned when a bed blooms (one per bloomed bed, in the
+/// area's pool order); lives in the area's basket until the player sets it down.
+struct DecorItem: Codable, Identifiable {
+    var id: UUID = UUID()
+    var areaID: String
+    /// Imageset name, e.g. "meadow_decor_birdbath".
+    var assetName: String
+    var isPlaced: Bool = false
+    /// Position as fractions of the parcel (0…1). Only meaningful once placed.
+    var x: Double = 0.5
+    var y: Double = 0.85
+}
+
+// MARK: - Species naming (Herbarium + seed offers)
+
+enum SpeciesName {
+    /// Multi-word / special-case names the mechanical derivation would get wrong.
+    private static let special: [String: String] = [
+        "pond_plant_waterlily": "Water lily",
+        "pond_plant_forgetmenot": "Forget-me-not",
+        "flowerbeds_decor_watering_can": "Watering can",
+    ]
+
+    /// "meadow_plant_poppy" → "Poppy", "orchard_decor_ladder" → "Ladder".
+    static func displayName(for assetBase: String) -> String {
+        if let s = special[assetBase] { return s }
+        let suffix = assetBase
+            .replacingOccurrences(of: #"^[a-z]+_(plant|decor)_"#, with: "", options: .regularExpression)
+            .replacingOccurrences(of: "_", with: " ")
+        return suffix.prefix(1).uppercased() + suffix.dropFirst()
+    }
 }
 
 /// A finishable group of collectibles — a flowerbed (garden) or a recipe (cucina).
@@ -172,7 +270,8 @@ struct GardenPackage: CollectionPackage {
             scenery: AreaScenery(grassTopHex: "#BCD892", grassBottomHex: "#9EC576",
                                  fenceHex: "#F2E9CF", shrubHex: "#739E57"),
             pools: [.sprig: FlowerbedsArt.plants, .bloom: FlowerbedsArt.plants, .specimen: FlowerbedsArt.plants],
-            emojiPools: [.sprig: PlantEmoji.easy, .bloom: PlantEmoji.medium, .specimen: PlantEmoji.hard]
+            emojiPools: [.sprig: PlantEmoji.easy, .bloom: PlantEmoji.medium, .specimen: PlantEmoji.hard],
+            decor: FlowerbedsArt.decor
         ),
         GardenArea(
             id: "orchard", displayName: "Orchard", systemIcon: "tree.fill", bedCount: 3,
@@ -180,7 +279,8 @@ struct GardenPackage: CollectionPackage {
             scenery: AreaScenery(grassTopHex: "#AEC97E", grassBottomHex: "#8EB35E",
                                  fenceHex: "#EAD9B0", shrubHex: "#6E9A4A"),
             pools: [.sprig: OrchardArt.plants, .bloom: OrchardArt.plants, .specimen: OrchardArt.plants],
-            emojiPools: [.sprig: PlantEmoji.easy, .bloom: PlantEmoji.hard, .specimen: PlantEmoji.hard]
+            emojiPools: [.sprig: PlantEmoji.easy, .bloom: PlantEmoji.hard, .specimen: PlantEmoji.hard],
+            decor: OrchardArt.decor
         ),
         GardenArea(
             id: "pond", displayName: "Lily Pond", systemIcon: "drop.fill", bedCount: 3,
@@ -188,7 +288,8 @@ struct GardenPackage: CollectionPackage {
             scenery: AreaScenery(grassTopHex: "#AFD0A6", grassBottomHex: "#8FC0A0",
                                  fenceHex: "#E6EAD0", shrubHex: "#5FA07A"),
             pools: [.sprig: PondArt.plants, .bloom: PondArt.plants, .specimen: PondArt.plants],
-            emojiPools: [.sprig: PlantEmoji.easy, .bloom: PlantEmoji.medium, .specimen: PlantEmoji.medium]
+            emojiPools: [.sprig: PlantEmoji.easy, .bloom: PlantEmoji.medium, .specimen: PlantEmoji.medium],
+            decor: PondArt.decor
         ),
         GardenArea(
             id: "meadow", displayName: "Meadow", systemIcon: "sun.max.fill", bedCount: 3,
@@ -198,7 +299,8 @@ struct GardenPackage: CollectionPackage {
             // First area on the painted-art pipeline (ART_PIPELINE.md): stateful
             // wildflowers with real seed/growing/complete art at every tier.
             pools: [.sprig: MeadowArt.plants, .bloom: MeadowArt.plants, .specimen: MeadowArt.plants],
-            emojiPools: [.sprig: PlantEmoji.easy, .bloom: PlantEmoji.medium, .specimen: PlantEmoji.hard]
+            emojiPools: [.sprig: PlantEmoji.easy, .bloom: PlantEmoji.medium, .specimen: PlantEmoji.hard],
+            decor: MeadowArt.decor
         ),
     ]
 
@@ -272,6 +374,18 @@ struct GardenArea: Identifiable {
     let scenery: AreaScenery
     let pools: [CollectibleTier: [String]]
     let emojiPools: [CollectibleTier: [String]]
+    /// Placeable décor earned as this area's beds bloom (one per bloomed bed, in order).
+    var decor: [String] = []
+
+    /// Every species this area can grow (for the Herbarium — union of the tier pools).
+    var allSpecies: [String] {
+        var seen = Set<String>()
+        var out: [String] = []
+        for tier in [CollectibleTier.sprig, .bloom, .specimen] {
+            for s in pools[tier] ?? [] where seen.insert(s).inserted { out.append(s) }
+        }
+        return out
+    }
 
     func asset(for tier: CollectibleTier) -> String {
         (pools[tier] ?? PlantAsset.easy).randomElement() ?? PlantAsset.easy[0]

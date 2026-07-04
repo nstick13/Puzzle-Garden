@@ -60,12 +60,25 @@ private struct PlayerDataStore: Codable {
     var lastTendedDate: String?
     /// Bed (set) ids whose "in bloom" celebration has already played, so it fires once.
     var celebratedSetIDs: Set<String> = []
+    /// Décor pieces earned at bed-bloom milestones (basket + placed positions).
+    var decorItems: [DecorItem] = []
+    /// Watering-can pacing (see GARDEN_V2.md §Next up #5). The day these counters describe;
+    /// they reset when a solve lands on a new day.
+    var wateringDate: String?
+    var winsToday: Int = 0
+    /// Wins accumulated toward the next seed choice, and the current goal (3, then 5).
+    var meterFill: Int = 0
+    var meterGoal: Int = 3
+    /// A personal best guarantees a golden seed in the NEXT offer, even if the PB win
+    /// itself didn't grant one (meter still filling).
+    var rareGuaranteed: Bool = false
 
     init() {}
 
     private enum CodingKeys: String, CodingKey {
         case schemaVersion, stats, garden, collections, dailyHistory
         case lastPlayedDate, lastGrowthDate, lastTendedDate, celebratedSetIDs
+        case decorItems, wateringDate, winsToday, meterFill, meterGoal, rareGuaranteed
     }
 
     /// Tolerant decode: missing keys fall back to defaults so v1 save files (which lack the
@@ -81,6 +94,12 @@ private struct PlayerDataStore: Codable {
         lastGrowthDate = try c.decodeIfPresent(String.self, forKey: .lastGrowthDate)
         lastTendedDate = try c.decodeIfPresent(String.self, forKey: .lastTendedDate)
         celebratedSetIDs = try c.decodeIfPresent(Set<String>.self, forKey: .celebratedSetIDs) ?? []
+        decorItems    = try c.decodeIfPresent([DecorItem].self, forKey: .decorItems) ?? []
+        wateringDate  = try c.decodeIfPresent(String.self, forKey: .wateringDate)
+        winsToday     = try c.decodeIfPresent(Int.self, forKey: .winsToday) ?? 0
+        meterFill     = try c.decodeIfPresent(Int.self, forKey: .meterFill) ?? 0
+        meterGoal     = try c.decodeIfPresent(Int.self, forKey: .meterGoal) ?? 3
+        rareGuaranteed = try c.decodeIfPresent(Bool.self, forKey: .rareGuaranteed) ?? false
     }
 }
 
@@ -138,11 +157,25 @@ final class PlayerData {
     private var lastGrowthDate: String?
     private var lastTendedDate: String?
     private(set) var celebratedSetIDs: Set<String>
+    private(set) var decorItems: [DecorItem]
+
+    // Watering-can pacing (persisted).
+    private var wateringDate: String?
+    private(set) var winsToday: Int
+    private(set) var meterFill: Int
+    private(set) var meterGoal: Int
+    private var rareGuaranteed: Bool
 
     var lastAwardedPlant: Plant?
     /// True when the most recent solve beat an existing best time for its size.
     /// Session-only (not persisted); read by the win overlay.
     private(set) var lastSolveWasPersonalBest = false
+    /// The seed choice granted by the most recent solve, awaiting the player's pick.
+    /// Session-only: dismissing the win overlay without choosing plants one at random.
+    private(set) var pendingSeedOffer: SeedOffer?
+    /// Area that received the most recently planted seed — the win overlay's
+    /// "see it in your garden" flies the camera here. Session-only.
+    private(set) var lastPlantedAreaIndex: Int?
 
     private static let gardenColumns = 6
 
@@ -151,6 +184,7 @@ final class PlayerData {
         Self.migrateIfNeeded(&store)
         Self.refreshBedNames(&store)
         Self.replaceRetiredAssets(&store)
+        Self.migrateLegacyArt(&store)
         stats = store.stats
         garden = store.garden
         collections = store.collections
@@ -159,9 +193,17 @@ final class PlayerData {
         lastGrowthDate = store.lastGrowthDate
         lastTendedDate = store.lastTendedDate
         celebratedSetIDs = store.celebratedSetIDs
+        decorItems = store.decorItems
+        wateringDate = store.wateringDate
+        winsToday = store.winsToday
+        meterFill = store.meterFill
+        meterGoal = store.meterGoal
+        rareGuaranteed = store.rareGuaranteed
 
         // Advance growth for any day(s) that passed while the app was closed.
         advanceGrowthIfNeeded()
+        // Beds that bloomed via that growth (or an app update) may owe décor.
+        reconcileDecorAwards()
     }
 
     /// Record that a bed's bloom celebration has played (fires once per bed).
@@ -223,16 +265,112 @@ final class PlayerData {
             stats.bestTimes[difficulty] = solveTime
         }
 
-        let plant = awardPlant(difficulty: difficulty, isDaily: isDaily, date: today)
-        lastAwardedPlant = plant
+        // A PB guarantees the golden seed in the next offer — even if this win's
+        // meter isn't full yet, the guarantee waits for the offer it applies to.
+        if lastSolveWasPersonalBest { rareGuaranteed = true }
 
-        // v2: dual-write the same reward into the garden package's beds.
-        awardCollectible(difficulty: difficulty, isDaily: isDaily, date: today)
+        // Watering-can pacing: first win of the day is an instant seed choice; further
+        // wins fill the meter. Play is never limited — only the reward cadence is paced.
+        if advanceWateringCan(today: today) {
+            pendingSeedOffer = makeSeedOffer(difficulty: difficulty, isDaily: isDaily)
+        } else {
+            pendingSeedOffer = nil
+        }
 
         // Any solve tends the garden — clears a wilt lapse.
         lastTendedDate = today
 
         save()
+    }
+
+    // MARK: - Watering can (reward pacing)
+
+    /// Counts this win and reports whether it earns a seed choice. Day rollover resets
+    /// the counters; the first win of a day always grants; later wins fill the meter
+    /// (3 wins for the second choice of the day, 5 for every one after — capped).
+    private func advanceWateringCan(today: String) -> Bool {
+        if wateringDate != today {
+            wateringDate = today
+            winsToday = 0
+            meterFill = 0
+            meterGoal = 3
+        }
+        winsToday += 1
+        if winsToday == 1 { return true }
+        meterFill += 1
+        if meterFill >= meterGoal {
+            meterFill = 0
+            meterGoal = 5
+            return true
+        }
+        return false
+    }
+
+    /// Wins still needed before the next seed choice (for the meter UI).
+    var winsUntilNextSeed: Int { max(1, meterGoal - meterFill) }
+
+    // MARK: - Seed offers (the desire loop)
+
+    /// Three species from the area of the bed the seed will land in; the golden roll
+    /// upgrades one of them. Golden odds rise with same-day wins (pity), and a PB
+    /// guarantees it.
+    private func makeSeedOffer(difficulty: GridSize, isDaily: Bool) -> SeedOffer {
+        let pkg = GardenPackage.shared
+        let tier = CollectibleTier(gridSize: difficulty)
+        let sets = collections[pkg.id] ?? []
+        let bedIndex = sets.firstIndex { !$0.isFull } ?? sets.count
+        let area = pkg.area(forBedIndex: bedIndex)
+        let bedName = bedIndex < sets.count ? sets[bedIndex].displayName
+                                            : pkg.displayName(forSetIndex: bedIndex)
+
+        let pool = (area.pools[tier] ?? MeadowArt.plants).shuffled()
+        let picks = Array(pool.prefix(3))
+
+        // Golden roll: guaranteed after a PB; otherwise a base chance that climbs
+        // with each same-day win so grinding chases quality, not quantity.
+        let pity = Double(max(0, winsToday - 1)) * 0.05
+        let chance = min(0.10 + pity, 0.5)
+        let golden = rareGuaranteed || Double.random(in: 0..<1) < chance
+        if golden { rareGuaranteed = false }
+        let goldenIndex = golden ? Int.random(in: 0..<picks.count) : -1
+
+        let options = picks.enumerated().map { i, base in
+            SeedOption(assetBase: base, emoji: area.emoji(for: tier), isRare: i == goldenIndex)
+        }
+        return SeedOffer(options: options, tier: tier, fromDaily: isDaily, bedDisplayName: bedName)
+    }
+
+    /// Plant the chosen seed from the pending offer. Clears the offer.
+    func plantSeed(_ option: SeedOption) {
+        guard let offer = pendingSeedOffer else { return }
+        let today = Self.todayString()
+
+        // Legacy v1 dual-write (rollback safety net) stays in step: one Plant per planted seed.
+        lastAwardedPlant = awardPlant(
+            difficulty: gridSize(for: offer.tier), isDaily: offer.fromDaily, date: today
+        )
+
+        awardCollectible(
+            tier: offer.tier, assetBase: option.assetBase, emoji: option.emoji,
+            isRare: option.isRare, isDaily: offer.fromDaily, date: today
+        )
+        pendingSeedOffer = nil
+        save()
+    }
+
+    /// If a seed offer is still open when the win overlay goes away, plant one at
+    /// random — a granted seed is never lost to a hasty dismissal.
+    func resolvePendingSeedOffer() {
+        guard let offer = pendingSeedOffer, let pick = offer.options.randomElement() else { return }
+        plantSeed(pick)
+    }
+
+    private func gridSize(for tier: CollectibleTier) -> GridSize {
+        switch tier {
+        case .sprig:    return .five
+        case .bloom:    return .six
+        case .specimen: return .seven
+        }
     }
 
     func isDailySolved() -> Bool {
@@ -305,11 +443,11 @@ final class PlayerData {
 
     // MARK: - v2 collectible award + growth
 
-    /// Drop a freshly earned collectible (as `.seed`) into the garden's first non-full bed,
-    /// opening a new bed when all are full. Flora is drawn from the owning area's pool.
-    private func awardCollectible(difficulty: GridSize, isDaily: Bool, date: String) {
+    /// Drop the chosen collectible (as `.seed`) into the garden's first non-full bed,
+    /// opening a new bed when all are full. Species comes from the seed choice.
+    private func awardCollectible(tier: CollectibleTier, assetBase: String, emoji: String,
+                                  isRare: Bool, isDaily: Bool, date: String) {
         let pkg = GardenPackage.shared
-        let tier = CollectibleTier(gridSize: difficulty)
         var sets = collections[pkg.id] ?? []
 
         // Find the active (first non-full) bed, or open a new one in its area.
@@ -326,21 +464,89 @@ final class PlayerData {
         }
 
         guard let index = activeIndex else { return }
-        let area = pkg.area(forBedIndex: index)
+        lastPlantedAreaIndex = pkg.areaIndex(forBedIndex: index)
         let slot = sets[index].members.count
         let item = Collectible(
             packageID: pkg.id,
             setID: sets[index].id,
-            assetBase: area.asset(for: tier),
-            emoji: area.emoji(for: tier),
+            assetBase: assetBase,
+            emoji: emoji,
             tier: tier,
             state: .seed,
             slot: slot,
             earnedDate: date,
-            fromDaily: isDaily
+            fromDaily: isDaily,
+            isRare: isRare
         )
         sets[index].members.append(item)
         collections[pkg.id] = sets
+    }
+
+    // MARK: - Herbarium (collection journal)
+
+    /// Species (asset bases) present anywhere in the garden — the "discovered" set.
+    var discoveredSpecies: Set<String> {
+        Set(gardenSets.flatMap { $0.members.map(\.assetBase) })
+    }
+
+    /// Species of which at least one golden specimen grows.
+    var discoveredGoldenSpecies: Set<String> {
+        Set(gardenSets.flatMap { $0.members.filter(\.isRare).map(\.assetBase) })
+    }
+
+    // MARK: - Décor (earned at bed blooms, freely placeable)
+
+    /// Décor belonging to an area, split by placement.
+    func placedDecor(inArea areaID: String) -> [DecorItem] {
+        decorItems.filter { $0.areaID == areaID && $0.isPlaced }
+    }
+    func basketDecor(inArea areaID: String) -> [DecorItem] {
+        decorItems.filter { $0.areaID == areaID && !$0.isPlaced }
+    }
+
+    /// Set the next basket piece down on the parcel grass (the player drags it from there).
+    func placeNextDecor(inArea areaID: String) {
+        guard let i = decorItems.firstIndex(where: { $0.areaID == areaID && !$0.isPlaced })
+        else { return }
+        decorItems[i].isPlaced = true
+        // Stagger default drop spots so two pieces never land exactly on top of each other.
+        let placedCount = placedDecor(inArea: areaID).count
+        decorItems[i].x = [0.22, 0.5, 0.78][placedCount % 3]
+        decorItems[i].y = 0.88
+        save()
+    }
+
+    /// Persist a décor drag (fractions of the parcel, clamped clear of the edges).
+    func moveDecor(id: UUID, x: Double, y: Double) {
+        guard let i = decorItems.firstIndex(where: { $0.id == id }) else { return }
+        decorItems[i].x = min(max(x, 0.08), 0.92)
+        decorItems[i].y = min(max(y, 0.08), 0.94)
+        save()
+    }
+
+    /// Tuck a placed piece back into the basket.
+    func returnDecorToBasket(id: UUID) {
+        guard let i = decorItems.firstIndex(where: { $0.id == id }) else { return }
+        decorItems[i].isPlaced = false
+        save()
+    }
+
+    /// Every bloomed bed earns its area's next décor piece (in pool order). Runs on
+    /// launch after the growth tick, so newly bloomed beds pay out; idempotent.
+    private func reconcileDecorAwards() {
+        let pkg = GardenPackage.shared
+        var changed = false
+        for k in pkg.areas.indices {
+            let area = pkg.areas[k]
+            guard !area.decor.isEmpty else { continue }
+            let target = min(areaBloomedBeds(k), area.decor.count)
+            let have = decorItems.filter { $0.areaID == area.id }.count
+            for i in have..<target {
+                decorItems.append(DecorItem(areaID: area.id, assetName: area.decor[i]))
+                changed = true
+            }
+        }
+        if changed { save() }
     }
 
     // MARK: - v2 area queries (for the world map + zoom)
@@ -446,6 +652,28 @@ final class PlayerData {
         store.collections[pkg.id] = sets
     }
 
+    /// Move every legacy-art plant (v1 `Plants/*` SVGs or emoji-only) onto the painted
+    /// per-area pipeline: each one becomes a stateful species from its bed's owning area,
+    /// picked deterministically off the collectible's id so it never changes per launch.
+    /// Growth state is untouched (legacy plants are already `.complete`).
+    private static func migrateLegacyArt(_ store: inout PlayerDataStore) {
+        let pkg = GardenPackage.shared
+        guard var sets = store.collections[pkg.id] else { return }
+        var changed = false
+        for i in sets.indices {
+            let area = pkg.area(forBedIndex: i)
+            for m in sets[i].members.indices {
+                let member = sets[i].members[m]
+                guard !member.hasStatefulArt else { continue }
+                let pool = area.pools[member.tier] ?? MeadowArt.plants
+                guard !pool.isEmpty else { continue }
+                sets[i].members[m].assetBase = pool[Int(member.id.uuid.0) % pool.count]
+                changed = true
+            }
+        }
+        if changed { store.collections[pkg.id] = sets }
+    }
+
     /// Swap any already-planted, now-retired plant art for a stable replacement from
     /// the current pool (keyed off the collectible's id so it doesn't change per launch).
     private static func replaceRetiredAssets(_ store: inout PlayerDataStore) {
@@ -488,6 +716,12 @@ final class PlayerData {
         store.lastGrowthDate = lastGrowthDate
         store.lastTendedDate = lastTendedDate
         store.celebratedSetIDs = celebratedSetIDs
+        store.decorItems = decorItems
+        store.wateringDate = wateringDate
+        store.winsToday = winsToday
+        store.meterFill = meterFill
+        store.meterGoal = meterGoal
+        store.rareGuaranteed = rareGuaranteed
         guard let data = try? JSONEncoder().encode(store) else { return }
         try? data.write(to: Self.fileURL(), options: .atomic)
     }

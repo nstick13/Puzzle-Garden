@@ -270,6 +270,16 @@ private struct CollectibleView: View {
         .opacity(opacity * (wilted ? 0.92 : 1.0))
         .shadow(color: .black.opacity(collectible.state == .complete ? 0.18 : 0),
                 radius: 3, x: 0, y: 3)
+        // A golden specimen keeps its glow forever.
+        .shadow(color: collectible.isRare ? Garden.gold.opacity(0.65) : .clear, radius: 5)
+        .overlay(alignment: .topTrailing) {
+            if collectible.isRare {
+                Image(systemName: "sparkles")
+                    .font(.system(size: 10))
+                    .foregroundStyle(Garden.gold)
+                    .offset(x: 2, y: 6)
+            }
+        }
         .offset(y: 4)
         .rotationEffect(.degrees(wilted ? droopAngle : 0), anchor: .bottom)
         .animation(.spring(response: 0.7, dampingFraction: 0.7), value: wilted)

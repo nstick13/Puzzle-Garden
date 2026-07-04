@@ -82,7 +82,9 @@ final class GameState: Identifiable, Hashable {
     // MARK: - Timer
 
     func startTimer() {
-        guard timer == nil else { return }
+        // A solved board's time is final — returning to the win screen (tab away
+        // and back) must never restart the clock.
+        guard timer == nil, !isSolved else { return }
         timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
             self?.elapsedSeconds += 1
         }

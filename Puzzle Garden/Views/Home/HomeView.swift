@@ -68,6 +68,19 @@ struct HomeView: View {
                                     .stroke(Color(red: 0.25, green: 0.50, blue: 0.28).opacity(0.35),
                                             lineWidth: 1)
                             )
+                            // The cat naps on the paused puzzle until you come back.
+                            .overlay(alignment: .topTrailing) {
+                                HStack(alignment: .top, spacing: 2) {
+                                    CatView(asleep: true, walkPhase: 0, height: 24)
+                                    Text("z z")
+                                        .font(.system(size: 10, weight: .semibold, design: .rounded))
+                                        .foregroundStyle(Color(red: 0.45, green: 0.35, blue: 0.25).opacity(0.7))
+                                        .offset(y: -6)
+                                }
+                                .offset(x: -14, y: -19)
+                                .allowsHitTesting(false)
+                                .accessibilityHidden(true)
+                            }
                         }
                         .padding(.horizontal, 32)
                     }
