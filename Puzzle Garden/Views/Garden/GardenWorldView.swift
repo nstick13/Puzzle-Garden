@@ -150,7 +150,9 @@ private struct GardenWorldCanvas: View {
             }
         }
         .sheet(isPresented: $showShare) {
-            if let img = shareImage { ShareSheet(items: [img]) }
+            if let img = shareImage {
+                ShareSheet(items: [img, "Grow your own in Puzzle Garden 🌿", AppLinks.appStore])
+            }
         }
         .sheet(isPresented: $showHerbarium) {
             HerbariumView(playerData: playerData)

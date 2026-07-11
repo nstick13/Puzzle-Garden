@@ -1,5 +1,13 @@
 import SwiftUI
 
+// MARK: - Share links
+
+enum AppLinks {
+    /// App Store download link, appended to every share.
+    /// Numeric Apple ID from App Store Connect (App Information → "Apple ID").
+    static let appStore = URL(string: "https://apps.apple.com/app/id6782384068")!
+}
+
 // MARK: - Share card view
 
 struct ShareCardView: View {

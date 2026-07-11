@@ -81,7 +81,9 @@ struct GameView: View {
         }
         .animation(.spring(response: 0.5, dampingFraction: 0.75), value: game.showWin)
         .sheet(isPresented: $showShare) {
-            if let img = shareImage { ShareSheet(items: [img]) }
+            if let img = shareImage {
+                ShareSheet(items: [img, "Play Puzzle Garden 🌿", AppLinks.appStore])
+            }
         }
         .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
