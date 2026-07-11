@@ -5,6 +5,9 @@ import SwiftUI
 struct ShareCardView: View {
     let puzzle: Puzzle
     let elapsedSeconds: Int
+    /// Only the daily board shows its colored grid — that's the shared board
+    /// everyone competes on. Free Play cards keep just the time.
+    var isDaily: Bool = false
 
     // Colored-square emojis indexed by region ID (up to 7 regions).
     private let regionEmojis = ["🟫", "🟩", "🟦", "🟧", "🟨", "🟥", "🟪"]
@@ -12,7 +15,7 @@ struct ShareCardView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             header
-            grid
+            if isDaily { grid }
             footer
         }
         .padding(20)
@@ -42,9 +45,9 @@ struct ShareCardView: View {
             ForEach(0..<puzzle.size, id: \.self) { row in
                 HStack(spacing: 2) {
                     ForEach(0..<puzzle.size, id: \.self) { col in
-                        let isFlower = puzzle.solution[row][col] == 1
+                        // Blank grid — region colors only, never the solution.
                         let regionID = puzzle.regions[row][col]
-                        Text(isFlower ? "🌸" : regionEmojis[regionID % regionEmojis.count])
+                        Text(regionEmojis[regionID % regionEmojis.count])
                             .font(.system(size: emojiSize))
                     }
                 }
@@ -53,10 +56,16 @@ struct ShareCardView: View {
     }
 
     private var footer: some View {
-        Text("puzzlegarden.app")
+        Text(isDaily ? "Daily Puzzle: \(dateString)" : "Puzzle Garden")
             .font(.system(.caption, design: .rounded))
             .foregroundStyle(Color(red: 0.55, green: 0.45, blue: 0.35))
             .frame(maxWidth: .infinity, alignment: .trailing)
+    }
+
+    private var dateString: String {
+        let fmt = DateFormatter()
+        fmt.dateStyle = .medium
+        return fmt.string(from: Date())
     }
 
     private var timeString: String {
@@ -91,7 +100,10 @@ extension ShareCardView {
     var solution = empty
     _ = QueensSolver.solve(&solution, regions)
     let puzzle = Puzzle(grid: empty, regions: regions, solution: solution, difficulty: .five)
-    return ShareCardView(puzzle: puzzle, elapsedSeconds: 154)
-        .padding()
-        .background(Color.gray.opacity(0.2))
+    return VStack(spacing: 16) {
+        ShareCardView(puzzle: puzzle, elapsedSeconds: 154, isDaily: true)
+        ShareCardView(puzzle: puzzle, elapsedSeconds: 154, isDaily: false)
+    }
+    .padding()
+    .background(Color.gray.opacity(0.2))
 }

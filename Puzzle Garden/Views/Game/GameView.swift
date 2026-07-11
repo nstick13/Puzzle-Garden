@@ -4,6 +4,7 @@ struct GameView: View {
     @State private var game: GameState
     @State private var conflictTrigger = false   // drives shake animation
     @State private var shareImage: UIImage?
+    @State private var showShare = false
     @State private var isLoadingNext = false      // generating the next Free Play puzzle
     /// Grid size for the next Free Play puzzle — changeable right on the win
     /// overlay, so switching sizes never needs a trip back to Home.
@@ -79,6 +80,9 @@ struct GameView: View {
             }
         }
         .animation(.spring(response: 0.5, dampingFraction: 0.75), value: game.showWin)
+        .sheet(isPresented: $showShare) {
+            if let img = shareImage { ShareSheet(items: [img]) }
+        }
         .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
@@ -93,7 +97,7 @@ struct GameView: View {
         }
         .task(id: game.showWin) {
             guard game.showWin else { return }
-            shareImage = ShareCardView(puzzle: game.puzzle, elapsedSeconds: game.elapsedSeconds).rendered()
+            shareImage = ShareCardView(puzzle: game.puzzle, elapsedSeconds: game.elapsedSeconds, isDaily: isDaily).rendered()
         }
         .onChange(of: game.wrongPlacement) { _, _ in
             if !hardMode { triggerShake() }
@@ -351,9 +355,12 @@ struct GameView: View {
                         }
                     }
 
-                    ShareLink(item: shareText) {
+                    Button {
+                        showShare = true
+                    } label: {
                         secondaryButtonLabel(Label("Share Result", systemImage: "square.and.arrow.up"))
                     }
+                    .disabled(shareImage == nil)
                 }
                 .padding(.horizontal, 32)
                 .padding(.top, 8)
@@ -411,30 +418,6 @@ struct GameView: View {
             )
         }
         .buttonStyle(.plain)
-    }
-
-    // MARK: - Share text
-
-    private var shareText: String {
-        // Daily share is spoiler-free (everyone plays the same board): time + streak
-        // only, Wordle-style — never the solution grid.
-        if isDaily {
-            var text = "Puzzle Garden — Daily \(PlayerData.todayString())\n☀️ Solved in \(timeString)"
-            let streak = playerData.stats.currentStreak
-            if streak > 1 { text += " · 🔥 \(streak)-day streak" }
-            return text
-        }
-        let n = game.puzzle.size
-        var rows: [String] = []
-        for r in 0..<n {
-            var line = ""
-            for c in 0..<n {
-                line += game.puzzle.solution[r][c] == 1 ? "🌸" : "⬜"
-            }
-            rows.append(line)
-        }
-        let grid = rows.joined(separator: "\n")
-        return "\(grid)\nPuzzle Garden — \(game.puzzle.difficulty.label)"
     }
 
     // MARK: - Drag gesture
