@@ -5,6 +5,7 @@ struct PaywallView: View {
     @Environment(\.dismiss) private var dismiss
     private let store = StoreManager.shared
     @State private var isRestoring = false
+    @State private var showRedeemSheet = false
 
     var body: some View {
         ZStack {
@@ -96,6 +97,12 @@ struct PaywallView: View {
                         }
                     }
                     .disabled(isRestoring)
+
+                    Button(action: { showRedeemSheet = true }) {
+                        Text("Redeem Code")
+                            .font(.system(.subheadline, design: .rounded))
+                            .foregroundStyle(Color(red: 0.45, green: 0.35, blue: 0.25))
+                    }
                 }
                 .padding(.horizontal, 32)
                 .padding(.bottom, 36)
@@ -108,6 +115,11 @@ struct PaywallView: View {
         }
         .onChange(of: store.hasFullAccess) { _, hasAccess in
             if hasAccess { dismiss() }
+        }
+        .offerCodeRedemption(isPresented: $showRedeemSheet) { _ in
+            // Success flows through the Transaction.updates listener → hasFullAccess →
+            // onChange above dismisses. Sync entitlements as a fallback.
+            Task { await store.refreshEntitlements() }
         }
         .overlay(alignment: .topTrailing) {
             Button { dismiss() } label: {
@@ -124,7 +136,7 @@ struct PaywallView: View {
     private func featureRow(_ icon: String, _ title: String, _ subtitle: String) -> some View {
         HStack(spacing: 14) {
             Image(systemName: icon)
-                .font(.system(size: 18))
+                .font(.system(.body))
                 .foregroundStyle(Color(red: 0.25, green: 0.50, blue: 0.28))
                 .frame(width: 24)
             VStack(alignment: .leading, spacing: 2) {

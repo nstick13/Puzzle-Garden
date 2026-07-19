@@ -99,7 +99,9 @@ final class StoreManager {
         }
     }
 
-    private func refreshEntitlements() async {
+    /// Public so redemption UI can re-check after the offer-code sheet closes.
+    /// (The Transaction.updates listener usually catches it first; this is a belt-and-braces sync.)
+    func refreshEntitlements() async {
         for await result in Transaction.currentEntitlements {
             if case .verified(let transaction) = result,
                transaction.productID == productID {

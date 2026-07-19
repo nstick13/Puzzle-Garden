@@ -1,9 +1,13 @@
 import SwiftUI
+import StoreKit
 
 struct SettingsView: View {
     @AppStorage("soundEnabled") private var soundEnabled = true
     @AppStorage("hapticsEnabled") private var hapticsEnabled = true
     @AppStorage("hardMode") private var hardMode = false
+
+    private let store = StoreManager.shared
+    @State private var showRedeemSheet = false
 
     private let warmGreen = Color(red: 0.353, green: 0.478, blue: 0.235)
     private let bg = Color(red: 0.961, green: 0.941, blue: 0.910)
@@ -47,6 +51,35 @@ struct SettingsView: View {
                 .listRowBackground(Color(red: 0.98, green: 0.97, blue: 0.95))
 
                 Section {
+                    if store.hasFullAccess {
+                        Label("Full Access unlocked", systemImage: "checkmark.seal.fill")
+                            .foregroundStyle(warmGreen)
+                    } else {
+                        Button {
+                            showRedeemSheet = true
+                        } label: {
+                            Label("Redeem Code", systemImage: "giftcard.fill")
+                                .foregroundStyle(Color(red: 0.30, green: 0.22, blue: 0.14))
+                        }
+                        Button {
+                            Task { await store.restore() }
+                        } label: {
+                            Label("Restore Purchase", systemImage: "arrow.clockwise")
+                                .foregroundStyle(Color(red: 0.30, green: 0.22, blue: 0.14))
+                        }
+                    }
+                } header: {
+                    Text("Purchases")
+                        .font(.system(.footnote, design: .rounded))
+                } footer: {
+                    if !store.hasFullAccess {
+                        Text("Have a promo code? Redeem it here to unlock unlimited Free Play.")
+                            .font(.system(.caption, design: .rounded))
+                    }
+                }
+                .listRowBackground(Color(red: 0.98, green: 0.97, blue: 0.95))
+
+                Section {
                     HStack {
                         Text("Version")
                             .foregroundStyle(Color(red: 0.45, green: 0.35, blue: 0.25))
@@ -62,6 +95,11 @@ struct SettingsView: View {
         .navigationTitle("Settings")
         .navigationBarTitleDisplayMode(.large)
         .font(.system(.body, design: .rounded))
+        .offerCodeRedemption(isPresented: $showRedeemSheet) { _ in
+            // The Transaction.updates listener flips hasFullAccess on success;
+            // sync entitlements anyway in case the sheet finished before the update landed.
+            Task { await store.refreshEntitlements() }
+        }
     }
 }
 
