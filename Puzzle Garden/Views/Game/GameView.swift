@@ -4,15 +4,32 @@ struct GameView: View {
     @State private var game: GameState
     @State private var conflictTrigger = false   // drives shake animation
     @State private var shareImage: UIImage?
+    @State private var showShare = false
+    @State private var isLoadingNext = false      // generating the next Free Play puzzle
+    /// Grid size for the next Free Play puzzle — changeable right on the win
+    /// overlay, so switching sizes never needs a trip back to Home.
+    @State private var nextSize: GridSize
+    @State private var confirmClear = false
+    /// The seed just chosen from this win's offer (drives the planted confirmation).
+    @State private var plantedSeed: SeedOption?
     @AppStorage("showRules") private var showRules = true
+    /// The player's chosen "winning plant" — the marker placed on solved cells.
+    /// Picked in the Herbarium; defaults to the classic leaf.
+    @AppStorage("winningMarker") private var winningMarker = PuzzleMarker.defaultRaw
+    // Thorns mode: hide solution-based feedback (wrong-✗, shake, correct-pop).
+    // Generation fairness is untouched — every board stays no-guess solvable.
+    @AppStorage("hardMode") private var hardMode = false
 
     @Environment(\.dismiss) private var dismiss
 
     let isDaily: Bool
     var playerData: PlayerData
 
-    init(puzzle: Puzzle, isDaily: Bool = false, playerData: PlayerData) {
-        _game = State(initialValue: GameState(puzzle: puzzle))
+    /// Takes an existing GameState (owned by `GameSession`) so an in-progress board
+    /// survives back-navigation and can be resumed from Home.
+    init(game: GameState, isDaily: Bool = false, playerData: PlayerData) {
+        _game = State(initialValue: game)
+        _nextSize = State(initialValue: game.puzzle.difficulty)
         self.isDaily = isDaily
         self.playerData = playerData
     }
@@ -63,30 +80,32 @@ struct GameView: View {
             }
         }
         .animation(.spring(response: 0.5, dampingFraction: 0.75), value: game.showWin)
+        .sheet(isPresented: $showShare) {
+            if let img = shareImage {
+                ShareSheet(items: [img, "Play Puzzle Garden 🌿", AppLinks.appStore])
+            }
+        }
         .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
+            wireWin(game)
             game.startTimer()
-            game.onWin = {
-                playerData.recordSolve(
-                    difficulty: game.puzzle.difficulty,
-                    solveTime: TimeInterval(game.elapsedSeconds),
-                    isDaily: isDaily
-                )
-                SoundManager.shared.playSolve()
-                HapticsManager.shared.hapticSolve()
-            }
         }
-        .onDisappear { game.stopTimer() }
+        .onDisappear {
+            game.stopTimer()
+            // Never strand a granted seed: leaving the screen with the offer open
+            // plants one at random.
+            playerData.resolvePendingSeedOffer()
+        }
         .task(id: game.showWin) {
             guard game.showWin else { return }
-            shareImage = ShareCardView(puzzle: game.puzzle, elapsedSeconds: game.elapsedSeconds).rendered()
+            shareImage = ShareCardView(puzzle: game.puzzle, elapsedSeconds: game.elapsedSeconds, isDaily: isDaily).rendered()
         }
         .onChange(of: game.wrongPlacement) { _, _ in
-            triggerShake()
+            if !hardMode { triggerShake() }
         }
         .onChange(of: game.correctPlacement) { _, newValue in
-            if newValue != nil {
+            if newValue != nil && !hardMode {
                 SoundManager.shared.playFlowerPlaced()
                 HapticsManager.shared.hapticFlowerPlaced()
             }
@@ -102,6 +121,24 @@ struct GameView: View {
                 .foregroundStyle(Color(red: 0.30, green: 0.22, blue: 0.14))
 
             Spacer()
+
+            Button {
+                confirmClear = true
+            } label: {
+                Image(systemName: "arrow.counterclockwise")
+                    .font(.system(size: 14))
+                    .foregroundStyle(Color(red: 0.45, green: 0.35, blue: 0.25))
+            }
+            .disabled(game.isSolved)
+            .confirmationDialog("Start this puzzle over?", isPresented: $confirmClear, titleVisibility: .visible) {
+                Button("Clear the board", role: .destructive) {
+                    withAnimation(.easeInOut(duration: 0.25)) { game.clearBoard() }
+                    HapticsManager.shared.hapticDigMark()
+                }
+                Button("Keep going", role: .cancel) {}
+            } message: {
+                Text("Marks and flowers are cleared. The timer keeps going.")
+            }
 
             Button {
                 withAnimation(.easeInOut(duration: 0.2)) { showRules.toggle() }
@@ -159,15 +196,25 @@ struct GameView: View {
                             state:      game.cellStates[row][col],
                             regionID:   game.puzzle.regions[row][col],
                             isConflict: game.conflicts.contains(coord),
-                            isCorrect:  isFlower ? game.puzzle.solution[row][col] == 1 : nil,
+                            isCorrect:  (isFlower && !hardMode) ? game.puzzle.solution[row][col] == 1 : nil,
                             size:       cellSize,
-                            popAnimation: game.correctPlacement == coord
+                            popAnimation: !hardMode && game.correctPlacement == coord,
+                            marker:     PuzzleMarker.parse(winningMarker)
                         )
                         // Double tap = guess (plant a flower). Single tap = rule the
                         // square out. The count:2 gesture is declared first so SwiftUI
                         // waits out the double-tap window before firing a single tap —
                         // two slow taps stay two single taps, never a guess.
-                        .onTapGesture(count: 2) { game.guess(coord) }
+                        .onTapGesture(count: 2) {
+                            let willPlace = game.cellStates[row][col] != .flower
+                            game.guess(coord)
+                            // Thorns mode: identical feedback for every placement,
+                            // so sound can't leak whether the guess was right.
+                            if hardMode && willPlace && !game.isSolved {
+                                SoundManager.shared.playFlowerPlaced()
+                                HapticsManager.shared.hapticFlowerPlaced()
+                            }
+                        }
                         .onTapGesture(count: 1) {
                             let wasEmpty = game.cellStates[row][col] == .empty
                             game.toggleMark(coord)
@@ -206,71 +253,173 @@ struct GameView: View {
                             .fill(Color(red: 0.72, green: 0.55, blue: 0.35).opacity(0.15))
                     )
 
-                if let plant = playerData.lastAwardedPlant {
-                    HStack(spacing: 8) {
-                        Text(plant.emoji)
-                            .font(.system(size: 32))
-                        Text("Plant earned!")
-                            .font(.system(.subheadline, design: .rounded))
-                            .foregroundStyle(Color(red: 0.30, green: 0.22, blue: 0.14))
+                if playerData.lastSolveWasPersonalBest {
+                    HStack(spacing: 6) {
+                        Image(systemName: "trophy.fill")
+                        Text("New personal best!")
                     }
-                    .padding(.horizontal, 20)
-                    .padding(.vertical, 10)
+                    .font(.system(.subheadline, design: .rounded).bold())
+                    .foregroundStyle(Color(red: 0.55, green: 0.40, blue: 0.10))
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 8)
                     .background(
-                        RoundedRectangle(cornerRadius: 14)
-                            .fill(Color(red: 0.25, green: 0.50, blue: 0.28).opacity(0.12))
+                        Capsule().fill(Color(red: 0.98, green: 0.80, blue: 0.30).opacity(0.30))
                     )
+                    .transition(.scale.combined(with: .opacity))
+                }
+
+                if playerData.lastSolveWasFlawless {
+                    HStack(spacing: 6) {
+                        Image(systemName: "checkmark.seal.fill")
+                        Text(hardMode ? "Flawless — in Thorns!" : "Flawless — no wrong guesses")
+                    }
+                    .font(.system(.subheadline, design: .rounded).bold())
+                    .foregroundStyle(Color(red: 0.20, green: 0.38, blue: 0.22))
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 8)
+                    .background(
+                        Capsule().fill(Color(red: 0.25, green: 0.50, blue: 0.28).opacity(0.14))
+                    )
+                    .transition(.scale.combined(with: .opacity))
+                }
+
+                // The desire loop: a seed choice when one is due, the planted
+                // confirmation right after choosing, or the watering-can meter.
+                if let offer = playerData.pendingSeedOffer {
+                    SeedOfferView(offer: offer) { choose($0, from: offer) }
+                        .transition(.scale(scale: 0.9).combined(with: .opacity))
+                } else if let planted = plantedSeed {
+                    plantedConfirmation(planted)
+                        .transition(.scale(scale: 0.9).combined(with: .opacity))
+                } else if playerData.winsToday > 1 {
+                    WateringCanMeter(fill: playerData.meterFill,
+                                     goal: playerData.meterGoal,
+                                     winsLeft: playerData.winsUntilNextSeed)
                 }
 
                 VStack(spacing: 10) {
-                    Button {
-                        dismiss()
-                    } label: {
-                        Text("Continue")
-                            .font(.system(.headline, design: .rounded))
-                            .foregroundStyle(.white)
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 14)
-                            .background(Color(red: 0.25, green: 0.50, blue: 0.28))
-                            .clipShape(RoundedRectangle(cornerRadius: 14))
+                    if isDaily {
+                        // Daily is one-per-day — just return to the garden/home.
+                        Button {
+                            playerData.resolvePendingSeedOffer()
+                            GameSession.shared.end()
+                            dismiss()
+                        } label: {
+                            primaryButtonLabel(Text("Continue"))
+                        }
+                    } else {
+                        // Free Play is unlimited — keep the player going without a trip
+                        // home. The size chip beside the button switches grids in place.
+                        HStack(spacing: 10) {
+                            Button { loadNextPuzzle() } label: {
+                                primaryButtonLabel(
+                                    Group {
+                                        if isLoadingNext {
+                                            ProgressView().tint(.white)
+                                        } else {
+                                            Text("Next Puzzle")
+                                        }
+                                    }
+                                )
+                            }
+                            .disabled(isLoadingNext)
+
+                            Menu {
+                                Picker("Grid size", selection: $nextSize) {
+                                    ForEach(GridSize.allCases, id: \.self) { size in
+                                        Text(size.label).tag(size)
+                                    }
+                                }
+                            } label: {
+                                HStack(spacing: 4) {
+                                    Text(nextSize.label)
+                                    Image(systemName: "chevron.up.chevron.down")
+                                        .font(.system(size: 10, weight: .semibold))
+                                }
+                                .font(.system(.headline, design: .rounded))
+                                .foregroundStyle(Color(red: 0.25, green: 0.50, blue: 0.28))
+                                .padding(.horizontal, 14)
+                                .padding(.vertical, 14)
+                                .background(
+                                    RoundedRectangle(cornerRadius: 14)
+                                        .fill(Color(red: 0.25, green: 0.50, blue: 0.28).opacity(0.12))
+                                )
+                            }
+                            .accessibilityLabel("Next puzzle size, \(nextSize.label)")
+                        }
+
+                        Button {
+                            playerData.resolvePendingSeedOffer()
+                            GameSession.shared.end()
+                            dismiss()
+                        } label: {
+                            secondaryButtonLabel(Text("Back to Home"))
+                        }
                     }
 
-                    ShareLink(item: shareText) {
-                        Label("Share Result", systemImage: "square.and.arrow.up")
-                            .font(.system(.subheadline, design: .rounded).bold())
-                            .foregroundStyle(Color(red: 0.25, green: 0.50, blue: 0.28))
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 10)
-                            .background(
-                                RoundedRectangle(cornerRadius: 14)
-                                    .fill(Color(red: 0.25, green: 0.50, blue: 0.28).opacity(0.12))
-                            )
+                    Button {
+                        showShare = true
+                    } label: {
+                        secondaryButtonLabel(Label("Share Result", systemImage: "square.and.arrow.up"))
                     }
+                    .disabled(shareImage == nil)
                 }
                 .padding(.horizontal, 32)
                 .padding(.top, 8)
             }
             .padding(32)
+            .animation(.spring(response: 0.4, dampingFraction: 0.8), value: plantedSeed)
         }
     }
 
-    // MARK: - Share text
+    /// Plant the tapped seed and flip to the confirmation moment.
+    private func choose(_ option: SeedOption, from offer: SeedOffer) {
+        plantedSeed = option
+        playerData.plantSeed(option)
+        SoundManager.shared.playFlowerPlaced()
+        HapticsManager.shared.hapticFlowerPlaced()
+    }
 
-    private var shareText: String {
-        let n = game.puzzle.size
-        var rows: [String] = []
-        for r in 0..<n {
-            var line = ""
-            for c in 0..<n {
-                line += game.puzzle.solution[r][c] == 1 ? "🌸" : "⬜"
+    /// The reward chip doubles as the deep link to the payoff: tapping it jumps to
+    /// the Garden tab and flies the camera to the area the seed landed in.
+    private func plantedConfirmation(_ seed: SeedOption) -> some View {
+        Button {
+            let area = playerData.lastPlantedAreaIndex
+            GameSession.shared.end()
+            dismiss()
+            AppNavigation.shared.openGarden(focusingArea: area)
+        } label: {
+            HStack(spacing: 10) {
+                SeedArtView(assetBase: seed.assetBase, emoji: seed.emoji, sideLength: 40)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(seed.isRare
+                         ? "Golden \(SpeciesName.displayName(for: seed.assetBase).lowercased()) planted!"
+                         : "\(SpeciesName.displayName(for: seed.assetBase)) planted!")
+                        .font(.system(.subheadline, design: .rounded).bold())
+                        .foregroundStyle(Color(red: 0.20, green: 0.38, blue: 0.22))
+                    HStack(spacing: 3) {
+                        Text("See it in your garden")
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 9, weight: .semibold))
+                    }
+                    .font(.system(.caption, design: .rounded))
+                    .foregroundStyle(Color(red: 0.45, green: 0.35, blue: 0.25))
+                }
+                if seed.isRare {
+                    Image(systemName: "sparkles")
+                        .foregroundStyle(Garden.gold)
+                }
             }
-            rows.append(line)
+            .padding(.horizontal, 20)
+            .padding(.vertical, 12)
+            .background(
+                RoundedRectangle(cornerRadius: 14)
+                    .fill(seed.isRare
+                          ? Garden.gold.opacity(0.18)
+                          : Color(red: 0.25, green: 0.50, blue: 0.28).opacity(0.12))
+            )
         }
-        let grid = rows.joined(separator: "\n")
-        let label = isDaily
-            ? "Puzzle Garden — Daily \(PlayerData.todayString())"
-            : "Puzzle Garden — \(game.puzzle.difficulty.label)"
-        return "\(grid)\n\(label)"
+        .buttonStyle(.plain)
     }
 
     // MARK: - Drag gesture
@@ -302,6 +451,78 @@ struct GameView: View {
 
     private func triggerShake() {
         withAnimation { conflictTrigger.toggle() }
+    }
+
+    // MARK: - Win wiring & "next puzzle"
+
+    /// Wires a game's fire-once win callback. Captures the specific instance (not the `@State`)
+    /// so it stays correct after `startGame` swaps in a new game. See gotcha #2 in HANDOFF.
+    private func wireWin(_ g: GameState) {
+        g.onWin = { [weak g, isDaily, playerData] in
+            guard let g else { return }
+            playerData.recordSolve(
+                difficulty: g.puzzle.difficulty,
+                solveTime: TimeInterval(g.elapsedSeconds),
+                isDaily: isDaily,
+                flawless: g.mistakes == 0,
+                // "Solved in Thorns" = the mode was on at the moment of the win.
+                thorns: UserDefaults.standard.bool(forKey: "hardMode")
+            )
+            SoundManager.shared.playSolve()
+            HapticsManager.shared.hapticSolve()
+        }
+    }
+
+    /// Swaps in a fresh puzzle in place — dismisses the win overlay (new game starts unsolved)
+    /// and starts a new timer, no trip back to Home.
+    private func startGame(with puzzle: Puzzle) {
+        let next = GameState(puzzle: puzzle)
+        wireWin(next)
+        shareImage = nil
+        plantedSeed = nil
+        game = next
+        GameSession.shared.replace(next)   // keep Home's Resume pointing at the live board
+        game.startTimer()
+    }
+
+    /// Generates the next Free Play puzzle at the chosen size (off the main thread — banked 9×9 is
+    /// instant, smaller sizes generate live) and swaps it in.
+    private func loadNextPuzzle() {
+        playerData.resolvePendingSeedOffer()
+        let difficulty = nextSize
+        isLoadingNext = true
+        Task.detached(priority: .userInitiated) {
+            let seed = UInt64(Date().timeIntervalSince1970 * 1000)
+            let puzzle = PuzzleGenerator.generate(difficulty: difficulty, seed: seed)
+            await MainActor.run {
+                isLoadingNext = false
+                if let puzzle { startGame(with: puzzle) }
+            }
+        }
+    }
+
+    // MARK: - Win-overlay button styles
+
+    private func primaryButtonLabel(_ content: some View) -> some View {
+        content
+            .font(.system(.headline, design: .rounded))
+            .foregroundStyle(.white)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 14)
+            .background(Color(red: 0.25, green: 0.50, blue: 0.28))
+            .clipShape(RoundedRectangle(cornerRadius: 14))
+    }
+
+    private func secondaryButtonLabel(_ content: some View) -> some View {
+        content
+            .font(.system(.subheadline, design: .rounded).bold())
+            .foregroundStyle(Color(red: 0.25, green: 0.50, blue: 0.28))
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 10)
+            .background(
+                RoundedRectangle(cornerRadius: 14)
+                    .fill(Color(red: 0.25, green: 0.50, blue: 0.28).opacity(0.12))
+            )
     }
 }
 
@@ -337,5 +558,5 @@ private struct ShakeModifier: ViewModifier, Animatable {
     var solution = empty
     _ = QueensSolver.solve(&solution, regions)
     let puzzle   = Puzzle(grid: empty, regions: regions, solution: solution, difficulty: .five)
-    return NavigationStack { GameView(puzzle: puzzle, playerData: PlayerData.shared) }
+    return NavigationStack { GameView(game: GameState(puzzle: puzzle), playerData: PlayerData.shared) }
 }

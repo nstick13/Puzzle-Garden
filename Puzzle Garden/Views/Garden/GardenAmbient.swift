@@ -45,6 +45,26 @@ struct SkyModel {
         }
     }
 
+    /// Scene-wide color grade laid over every layer (multiply blend, kept pastel so
+    /// the storybook look survives). Opacity is the strength dial.
+    var gradeColor: Color {
+        switch band {
+        case .dawn:  return Color(red: 1.00, green: 0.88, blue: 0.78)
+        case .day:   return Color(red: 1.00, green: 0.99, blue: 0.94)
+        case .dusk:  return Color(red: 1.00, green: 0.84, blue: 0.68)
+        case .night: return Color(red: 0.78, green: 0.80, blue: 0.94)
+        }
+    }
+
+    var gradeOpacity: Double {
+        switch band {
+        case .dawn:  return 0.30
+        case .day:   return 0.12
+        case .dusk:  return 0.34
+        case .night: return 0.45
+        }
+    }
+
     /// Position of the sun/moon as fractions of the available area (x: 0 left…1 right,
     /// y: 0 top…1 lower). Arc peaks high mid-passage.
     var celestialPosition: (x: Double, y: Double) {
@@ -117,11 +137,75 @@ struct BreezeLayer: View {
     }
 }
 
+// MARK: - Particles (pollen by day, fireflies at night)
+
+/// Decorative drifting specks keyed to the time-of-day band. Never encodes
+/// information; disappears entirely under Reduce Motion.
+struct ParticleLayer: View {
+    var reduceMotion: Bool
+
+    var body: some View {
+        GeometryReader { geo in
+            if !reduceMotion {
+                TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { ctx in
+                    let band = SkyModel(date: ctx.date).band
+                    let t = ctx.date.timeIntervalSinceReferenceDate
+                    switch band {
+                    case .day, .dawn:
+                        pollen(t: t, size: geo.size)
+                    case .night, .dusk:
+                        fireflies(t: t, size: geo.size, dim: band == .dusk)
+                    }
+                }
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
+    /// Golden pollen motes rising lazily through the midday air.
+    private func pollen(t: Double, size: CGSize) -> some View {
+        ForEach(0..<9, id: \.self) { i in
+            let ph = Double(i) * 0.618
+            let speed = 26.0 + Double(i % 3) * 9        // seconds per rise
+            let cycle = ((t / speed) + ph).truncatingRemainder(dividingBy: 1)
+            let x = (ph + sin((cycle * 2 + ph) * 2 * .pi) * 0.05)
+                .truncatingRemainder(dividingBy: 1)
+            let y = 1.05 - cycle * 1.1
+            let fade = sin(cycle * .pi)
+            Circle()
+                .fill(Color(red: 0.98, green: 0.88, blue: 0.55).opacity(0.34 * fade))
+                .frame(width: 4 + CGFloat(i % 3), height: 4 + CGFloat(i % 3))
+                .position(x: size.width * x, y: size.height * y)
+        }
+    }
+
+    /// Fireflies meandering and blinking after dark (dimmer through dusk).
+    private func fireflies(t: Double, size: CGSize, dim: Bool) -> some View {
+        ForEach(0..<6, id: \.self) { i in
+            let ph = Double(i) * 0.618
+            let x = 0.12 + 0.76 * (0.5 + 0.5 * sin(t * 0.09 + ph * 7))
+            let y = 0.28 + 0.58 * (0.5 + 0.5 * sin(t * 0.12 + ph * 13))
+            let blink = max(0, sin(t * (0.7 + ph * 0.3) + ph * 9))
+            let strength = (dim ? 0.35 : 0.8) * blink
+            Circle()
+                .fill(Color(red: 0.99, green: 0.93, blue: 0.55).opacity(strength))
+                .frame(width: 5, height: 5)
+                .shadow(color: Color(red: 0.99, green: 0.93, blue: 0.55).opacity(strength),
+                        radius: 5)
+                .position(x: size.width * x, y: size.height * y)
+        }
+    }
+}
+
 // MARK: - Wandering cat
 
 struct WanderingCat: View {
     var asleep: Bool          // wilted or reduce-motion → curled up, still
     var reduceMotion: Bool
+    var onTap: (() -> Void)? = nil
+
+    @State private var pop = false
 
     // Roam targets scattered across the garden (x,y fractions), not a single floor line.
     private let waypoints: [CGPoint] = [
@@ -136,6 +220,9 @@ struct WanderingCat: View {
         GeometryReader { geo in
             if asleep || reduceMotion {
                 sleeping
+                    .scaleEffect(pop ? 1.25 : 1)
+                    .contentShape(Rectangle())
+                    .onTapGesture { tapped() }
                     .position(x: geo.size.width * 0.74, y: geo.size.height * 0.84)
             } else {
                 TimelineView(.animation) { ctx in
@@ -143,13 +230,27 @@ struct WanderingCat: View {
                     let depth = 0.84 + s.point.y * 0.34            // nearer (lower) = bigger
                     CatView(asleep: false, walkPhase: s.walkPhase, height: 30 * depth)
                         .scaleEffect(x: s.facingLeft ? -1 : 1)
+                        .scaleEffect(pop ? 1.25 : 1)
+                        .contentShape(Rectangle())
+                        .onTapGesture { tapped() }
                         .position(x: geo.size.width * s.point.x,
                                   y: geo.size.height * s.point.y - s.bob)
                 }
             }
         }
-        .allowsHitTesting(false)
+        .allowsHitTesting(onTap != nil)
         .accessibilityHidden(true)
+    }
+
+    /// Meow + a happy little bounce when the cat is tapped.
+    private func tapped() {
+        guard let onTap else { return }
+        onTap()
+        guard !reduceMotion else { return }
+        withAnimation(.spring(response: 0.18, dampingFraction: 0.45)) { pop = true }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) {
+            withAnimation(.spring(response: 0.3, dampingFraction: 0.6)) { pop = false }
+        }
     }
 
     private var sleeping: some View {

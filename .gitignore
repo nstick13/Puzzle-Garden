@@ -1,6 +1,11 @@
 # macOS
 .DS_Store
 
+# Agent / local tooling (not part of the app)
+.claude/
+.agents/
+skills-lock.json
+
 # Xcode
 ## User settings
 xcuserdata/
@@ -42,3 +47,7 @@ fastlane/report.xml
 fastlane/Preview.html
 fastlane/screenshots/**/*.png
 fastlane/test_output
+
+# AI-art staging area (consumed by tools/import_art.py; xcassets output is what ships)
+art-staging/
+tools/__pycache__/

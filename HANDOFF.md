@@ -1,6 +1,6 @@
 # Puzzle Garden — Agent Handoff
 
-_Last updated: 2026-06-20_
+_Last updated: 2026-07-03_
 
 ## What this is
 
@@ -22,8 +22,29 @@ and the core differentiator vs. the Meowdoku/Starstruck/Queens clone market.
 | 2 | Game UI: grid, tap/long-press/drag gestures, conflict shake, win overlay, timer, home | ✅ Complete |
 | 3 | Garden + daily + stats: garden grid, plant awards, streaks, stats dashboard, calendar | ✅ Complete |
 | 4 | Share card (emoji + ImageRenderer) + StoreKit 2 IAP + paywall | ✅ Complete |
-| 5 | Polish: sound, haptics, settings, app icon, onboarding | ⏳ Next up |
-| 6 | Ship: screenshots, ASO, privacy policy, TestFlight, App Review | ⏳ Pending |
+| 5 | Polish: sound, haptics, settings, app icon, onboarding | ✅ Complete |
+| 6 | Ship: screenshots, ASO, privacy policy, TestFlight, App Review | 🚧 v1.0 submitted to App Store (2026-06-26) |
+
+## Current state (2026-06-26)
+
+- **v1.0 submitted** to App Store review. This is the `main` branch.
+  - Privacy Policy: `https://nstick13.github.io/Puzzle-Garden/privacy.html`
+  - Support URL: `https://nstick13.github.io/Puzzle-Garden/support.html`
+  - Both hosted via **GitHub Pages** (serving from `main` `/docs`). App Privacy = "Data Not Collected".
+  - 13" iPad screenshots captured from the iPad Pro 13-inch (M5) simulator.
+- **v2 garden redesign** in progress on the `v2` branch (zoom-out garden world: per-area flora/scenery, parcels, ambient life). Versioned **2.0**; `main` stays **1.0**.
+- **v2 "award-level" overhaul functionally complete (2026-07-04).** All four painted area kits
+  wired; desire loop shipped (post-win **seed choice** with golden/PB-guaranteed rares,
+  **Herbarium** journal, placeable **décor** earned per bloomed bed), **watering-can** reward
+  pacing, **garden guide** walkthrough + persistent "?" help, time-of-day **light grade** +
+  pollen/firefly particles, Home resume-card **cat nap**, legacy-art plants migrated to painted
+  species, and the **player-chosen winning plant** (puzzle marker picked in the Herbarium,
+  `@AppStorage("winningMarker")`). Builds clean; unit tests pass. Full record: `GARDEN_V2.md`
+  §"2026-07-03 overhaul". Open threads: per-area horizon bands, bloom/area-unlock cinematics,
+  TestFlight dogfood.
+- **TestFlight workflow for v2:** Xcode Cloud workflow scoped to the `v2` branch only → Archive →
+  TestFlight *Internal Testing* (group "Dev"). Pushes to `main` never trigger it; build numbers
+  auto-increment. App has zero dependencies, so no `ci_scripts/` needed.
 
 ## Code map (what's actually built)
 
@@ -68,6 +89,60 @@ Puzzle Garden/
 - Bigger grids: **8×8 and 9×9 shipped** on branch `feature/bigger-puzzles` — generated on-device, ride the existing Free Play gate (part of the $2.99 Full Access, no new IAP).
 - Planned value-adds (not yet built): daily archive, streak shield, garden themes
 
+## Puzzle fairness & the 9×9 bank (the "you never have to guess" guarantee)
+
+The promise is enforced in code, not just by uniqueness:
+
+- **`LogicSolver.grade`** is a *no-guess* solver (naked singles, line↔plot, plot/line subset locks
+  for any K). `fullySolved` ⟹ the board is solvable with zero guessing — and is therefore also
+  *uniquely* solvable.
+- **`PuzzleGenerator.generateLive`** ships ONLY boards `LogicSolver` fully solves; it never returns
+  a guess-requiring fallback (returns nil instead). Uniqueness validation (`refineToUnique`) is
+  still needed — it's what makes a fair board findable at 9×9; raw grown regions almost never are.
+- **`PuzzleGenerator.generate`** = bank lookup → else `generateLive`. Live 9×9 has a slow tail
+  (median ~0.3s but worst case several seconds on old devices), so:
+- **`PuzzleBank`** serves 9×9 from a bundled, pre-vetted set (`Puzzle Garden/Resources/boards_9x9.json`,
+  **5000 unique fair boards**, ~1.8 MB raw / ~247 KB gzipped). Instant load, zero tail, zero nil
+  risk. Daily is 5×5 so it generates live; only Free Play 9×9 uses the bank.
+- **No-repeat cursor:** the bank serves boards via a persisted shuffled cursor (`UserDefaults`),
+  so a player sees every one of the 5000 before any repeat; it reshuffles after a full pass (or
+  if the bank size changes in an update). Far more impactful than raw count for "feels fresh".
+- **Rebuild/expand the bank:** `tools/build_bank.sh [count]` (compiles the generator with `-O` and
+  runs it offline; ~0.35s/board). To bank another size, generate `boards_NxN.json` and add N to
+  `PuzzleBank.bankedSizes`. Regression net: `GeneratorFairnessTests`.
+
+## Feature backlog (post-v1)
+
+**Beta-tester feedback (2026-07-03) is merged into the prioritized list in `GARDEN_V2.md`
+§"Next up"** — restart/clear button, PB celebration + PB-earns-rare-seed, never-lose-a-game
+(pause timer on tab-out, Resume on Home), hard mode (no mistake feedback), pause-screen cat nap.
+The "feels like the same game twice" report needs no engineering (9×9 bank is no-repeat by
+cursor; small grids just have a small solution space) — revisit only if it recurs.
+
+Captured 2026-06-26. Roughly ordered by user value / low effort.
+
+1. **Daily share sheet** — a dedicated share for the *daily* puzzle that **hides the actual
+   result/solution** and shows only (a) the solve time and (b) the current streak (# of days).
+   Spoiler-free, brag-friendly — think Wordle-style. Distinct from the existing win-overlay
+   `ShareCard` (which renders the emoji grid). Likely a new card layout in `Views/Game/`.
+2. ~~**Free Play "next game"**~~ ✅ **DONE** — `GameView` win overlay shows **"Next Puzzle"** for
+   Free Play (Daily keeps "Continue"); it generates a fresh same-size puzzle off-thread and swaps
+   `GameState` in place (no trip to Home). Pairs with the 9×9 no-repeat bank cursor.
+3. **Even better onboarding** — iterate on the first-launch tutorial. Current flow is the 4-page
+   `OnboardingView` (rules → "you never have to guess" deduction → two-taps → plants-something-new).
+   Open question: where it falls short — interactivity? a guided first solve? Worth a design pass.
+4. **In-app brand = "SO MUCH DOKU"** — the App Store name is **SO MUCH DOKU** (because "Puzzle
+   Garden" was taken), but the app still says "Puzzle Garden" internally. Align during a design
+   pass. App-brand spots → "SO MUCH DOKU": `HomeView.swift:26` (hero), `LaunchScreenView.swift:15`,
+   `ShareCard.swift:28` (share header), `GameView.swift:271-272` (share text). Keep
+   `GardenView.swift:303` as a *feature* name → "My Garden" (not the app brand). Also set
+   `CFBundleDisplayName` = "SO MUCH DOKU" (currently unset → on-device icon label defaults to the
+   target name "Puzzle Garden").
+5. **⚠️ Before v2 ships — drop the unused background mode.** `Puzzle Garden/Info.plist` declares
+   `UIBackgroundModes → remote-notification`, but the app has no networking/push. Declaring an
+   unused capability is a common App Review rejection reason — remove the `UIBackgroundModes` key
+   (it's leftover boilerplate) before submitting v2.
+
 ## Backlog: 10×10 "weekly drop" (potential paid upgrade)
 
 10×10 was deliberately **not** shipped on-device: worst-case generation runs multi-second (the uniqueness refiner blows up at that size). Idea for later:
@@ -86,9 +161,9 @@ Puzzle Garden/
 
 ## Git / repo status
 
-- **GitHub repo:** [https://github.com/nstick13/Puzzle-Garden](https://github.com/nstick13/Puzzle-Garden) — public, all commits pushed.
-- Local repo is clean and in sync with `origin/main`.
-- `.gitignore` excludes `xcuserdata/` and `DerivedData/` — no Xcode user data tracked.
+- **GitHub repo:** [https://github.com/nstick13/Puzzle-Garden](https://github.com/nstick13/Puzzle-Garden) — public.
+- `main` = shipped v1.0; active feature work lives on `v2` (this branch).
+- `.gitignore` excludes `xcuserdata/`, `DerivedData/`, `build/`, and local tooling (`.claude/`, `.agents/`, `skills-lock.json`).
 
 ## Open product decisions
 
@@ -100,9 +175,7 @@ Puzzle Garden/
 
 ## Suggested next task
 
-Phase 5 polish — suggested order:
-1. **Haptics** — `UIImpactFeedbackGenerator` on correct placement, `UINotificationFeedbackGenerator` (.success) on win. Low effort, high feel.
-2. **App icon** — needed before TestFlight. Even a placeholder beats the default.
-3. **Settings screen** — sound toggle, reset progress, restore purchase link.
-4. **Onboarding** — first-launch tutorial or tooltip overlay on the grid.
-5. **Sound** — last because it needs assets and direction decision first.
+Phases 1–5 are done and v1.0 is in App Store review. Two tracks from here:
+
+1. **Finish v2** on the `v2` branch (garden world redesign) and dogfood via TestFlight (Xcode Cloud → Internal).
+2. **Pick from the Feature backlog** above — daily share sheet, Free Play "next game", onboarding polish.

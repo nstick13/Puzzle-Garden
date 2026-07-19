@@ -6,24 +6,28 @@ struct ContentView: View {
 
     @AppStorage("hasSeenOnboarding") private var hasSeenOnboarding = false
     @State private var showLaunch = true
+    @Bindable private var navigation = AppNavigation.shared
 
     var body: some View {
         ZStack {
-            TabView {
+            TabView(selection: $navigation.selectedTab) {
                 HomeView(playerData: playerData, storeManager: storeManager)
                     .tabItem {
                         Label("Home", systemImage: "leaf.fill")
                     }
+                    .tag(AppNavigation.Tab.home.rawValue)
 
                 GardenView(playerData: playerData)
                     .tabItem {
                         Label("Garden", systemImage: "tree.fill")
                     }
+                    .tag(AppNavigation.Tab.garden.rawValue)
 
                 StatsView(playerData: playerData)
                     .tabItem {
                         Label("Stats", systemImage: "chart.bar.fill")
                     }
+                    .tag(AppNavigation.Tab.stats.rawValue)
 
                 NavigationStack {
                     SettingsView()
@@ -31,6 +35,7 @@ struct ContentView: View {
                 .tabItem {
                     Label("Settings", systemImage: "gearshape.fill")
                 }
+                .tag(AppNavigation.Tab.settings.rawValue)
             }
             .tint(Color(red: 0.25, green: 0.50, blue: 0.28))
 

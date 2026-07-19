@@ -5,10 +5,12 @@ struct HomeView: View {
     var storeManager: StoreManager
 
     @State private var selectedDifficulty: GridSize = .five
-    @State private var activePuzzle: Puzzle?
+    @State private var activeGame: GameState?
     @State private var isGenerating = false
-    @State private var activeIsDaily = false
     @State private var showPaywall = false
+
+    /// In-progress game holder — backing out of a puzzle never discards it.
+    private var session: GameSession { GameSession.shared }
 
     var body: some View {
         NavigationStack {
@@ -41,6 +43,46 @@ struct HomeView: View {
                                         .fill(Color(red: 0.72, green: 0.55, blue: 0.35).opacity(0.15))
                                 )
                         }
+                    }
+
+                    // Resume an in-progress puzzle (survives leaving to the garden).
+                    if let inProgress = session.resumable {
+                        Button { activeGame = inProgress } label: {
+                            HStack {
+                                Label("Resume \(inProgress.puzzle.difficulty.label) puzzle",
+                                      systemImage: "play.fill")
+                                    .font(.system(.headline, design: .rounded))
+                                Spacer()
+                                Text(timeLabel(inProgress.elapsedSeconds))
+                                    .font(.system(.subheadline, design: .rounded))
+                                    .monospacedDigit()
+                                    .opacity(0.85)
+                            }
+                            .padding(.vertical, 14)
+                            .padding(.horizontal, 18)
+                            .background(Color(red: 0.25, green: 0.50, blue: 0.28).opacity(0.12))
+                            .foregroundStyle(Color(red: 0.20, green: 0.38, blue: 0.22))
+                            .clipShape(RoundedRectangle(cornerRadius: 14))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 14)
+                                    .stroke(Color(red: 0.25, green: 0.50, blue: 0.28).opacity(0.35),
+                                            lineWidth: 1)
+                            )
+                            // The cat naps on the paused puzzle until you come back.
+                            .overlay(alignment: .topTrailing) {
+                                HStack(alignment: .top, spacing: 2) {
+                                    CatView(asleep: true, walkPhase: 0, height: 24)
+                                    Text("z z")
+                                        .font(.system(size: 10, weight: .semibold, design: .rounded))
+                                        .foregroundStyle(Color(red: 0.45, green: 0.35, blue: 0.25).opacity(0.7))
+                                        .offset(y: -6)
+                                }
+                                .offset(x: -14, y: -19)
+                                .allowsHitTesting(false)
+                                .accessibilityHidden(true)
+                            }
+                        }
+                        .padding(.horizontal, 32)
                     }
 
                     // Daily puzzle button (always free)
@@ -131,8 +173,8 @@ struct HomeView: View {
                     Spacer()
                 }
             }
-            .navigationDestination(item: $activePuzzle) { puzzle in
-                GameView(puzzle: puzzle, isDaily: activeIsDaily, playerData: playerData)
+            .navigationDestination(item: $activeGame) { game in
+                GameView(game: game, isDaily: session.isDaily, playerData: playerData)
             }
             .sheet(isPresented: $showPaywall) {
                 StoreView(storeManager: storeManager) { showPaywall = false }
@@ -143,8 +185,12 @@ struct HomeView: View {
     // MARK: - Actions
 
     private func generateDaily() {
-        activeIsDaily = true
-        generate(seed: DailyPuzzleManager.todaySeed(), difficulty: .five)
+        // Today's daily already underway? Resume the board instead of resetting it.
+        if let inProgress = session.resumable, session.isDaily {
+            activeGame = inProgress
+            return
+        }
+        generate(seed: DailyPuzzleManager.todaySeed(), difficulty: .five, isDaily: true)
     }
 
     private func handleFreePlayTap() {
@@ -156,20 +202,24 @@ struct HomeView: View {
     }
 
     private func generateFreePlay() {
-        activeIsDaily = false
         let seed = UInt64(Date().timeIntervalSince1970 * 1000)
-        generate(seed: seed, difficulty: selectedDifficulty)
+        generate(seed: seed, difficulty: selectedDifficulty, isDaily: false)
     }
 
-    private func generate(seed: UInt64, difficulty: GridSize) {
+    private func generate(seed: UInt64, difficulty: GridSize, isDaily: Bool) {
         isGenerating = true
         Task.detached(priority: .userInitiated) {
             let puzzle = PuzzleGenerator.generate(difficulty: difficulty, seed: seed)
             await MainActor.run {
                 isGenerating = false
-                activePuzzle = puzzle
+                guard let puzzle else { return }
+                activeGame = session.start(puzzle: puzzle, isDaily: isDaily)
             }
         }
+    }
+
+    private func timeLabel(_ seconds: Int) -> String {
+        String(format: "%d:%02d", seconds / 60, seconds % 60)
     }
 }
 

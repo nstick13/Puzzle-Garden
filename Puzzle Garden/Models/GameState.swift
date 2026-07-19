@@ -13,8 +13,52 @@ struct CellCoord: Hashable {
     let col: Int
 }
 
+/// Holds the in-progress game across navigation so backing out of GameView (to check
+/// the garden, say) never discards the board. The timer already pauses off-screen via
+/// GameView's onDisappear; this keeps the state itself alive for Home's Resume button.
+/// In-memory only: an app relaunch starts fresh.
 @Observable
-final class GameState {
+final class GameSession {
+    static let shared = GameSession()
+
+    private(set) var game: GameState?
+    private(set) var isDaily = false
+    /// The calendar day a daily session was started, so a stale daily from
+    /// yesterday is never resumed as today's.
+    private(set) var dailyDate: String?
+
+    /// The game worth resuming: started, not yet solved (and, for dailies, still today's).
+    var resumable: GameState? {
+        guard let game, !game.isSolved else { return nil }
+        if isDaily && dailyDate != PlayerData.todayString() { return nil }
+        return game
+    }
+
+    /// Begin a fresh session, replacing (and stopping) any previous one.
+    func start(puzzle: Puzzle, isDaily: Bool) -> GameState {
+        game?.stopTimer()
+        let g = GameState(puzzle: puzzle)
+        game = g
+        self.isDaily = isDaily
+        dailyDate = isDaily ? PlayerData.todayString() : nil
+        return g
+    }
+
+    /// Swap in a new game mid-session ("Next Puzzle" in Free Play).
+    func replace(_ g: GameState) {
+        game?.stopTimer()
+        game = g
+    }
+
+    /// The session is over (won and dismissed) — nothing left to resume.
+    func end() {
+        game?.stopTimer()
+        game = nil
+    }
+}
+
+@Observable
+final class GameState: Identifiable, Hashable {
     let puzzle: Puzzle
     var cellStates: [[CellState]]
     var conflicts: Set<CellCoord> = []
@@ -23,6 +67,10 @@ final class GameState {
     var elapsedSeconds = 0
     var wrongPlacement = false
     var correctPlacement: CellCoord?
+    /// Wrong guesses over the whole attempt (clearBoard doesn't reset it — same
+    /// attempt, so a restart can't be used to farm flawless solves). Zero at win
+    /// means a flawless solve for the mastery track.
+    private(set) var mistakes = 0
     var onWin: (() -> Void)?
 
     private var timer: Timer?
@@ -38,7 +86,9 @@ final class GameState {
     // MARK: - Timer
 
     func startTimer() {
-        guard timer == nil else { return }
+        // A solved board's time is final — returning to the win screen (tab away
+        // and back) must never restart the clock.
+        guard timer == nil, !isSolved else { return }
         timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
             self?.elapsedSeconds += 1
         }
@@ -82,11 +132,24 @@ final class GameState {
         cellStates[coord.row][coord.col] = .marked
     }
 
+    /// Start over on the same board: clears every mark and flower. The timer keeps
+    /// counting — it's the same attempt, so a restart can't be used to farm fast times.
+    func clearBoard() {
+        guard !isSolved else { return }
+        cellStates = Array(
+            repeating: Array(repeating: .empty, count: puzzle.size),
+            count: puzzle.size
+        )
+        conflicts = []
+        correctPlacement = nil
+    }
+
     // MARK: - Internal
 
     private func checkWrongPlacement(_ coord: CellCoord) {
         if puzzle.solution[coord.row][coord.col] != 1 {
             wrongPlacement.toggle()
+            mistakes += 1
             correctPlacement = nil
         } else {
             correctPlacement = coord
@@ -121,6 +184,10 @@ final class GameState {
         }
         conflicts = bad
     }
+
+    // Identity-based Hashable so GameState can drive navigationDestination(item:).
+    static func == (lhs: GameState, rhs: GameState) -> Bool { lhs === rhs }
+    func hash(into hasher: inout Hasher) { hasher.combine(ObjectIdentifier(self)) }
 
     private func checkWin() {
         let n = puzzle.size
