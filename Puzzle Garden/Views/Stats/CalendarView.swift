@@ -54,7 +54,7 @@ struct DailyCalendarView: View {
         LazyVGrid(columns: dayColumns, spacing: 0) {
             ForEach(weekdaySymbols, id: \.self) { symbol in
                 Text(symbol)
-                    .font(.system(size: 11, design: .rounded).bold())
+                    .font(.system(.caption2, design: .rounded).bold())
                     .foregroundStyle(Color(red: 0.55, green: 0.50, blue: 0.42))
                     .frame(height: 24)
             }
@@ -93,7 +93,8 @@ struct DailyCalendarView: View {
                         .font(.system(size: 16))
                 } else {
                     Text("\(day)")
-                        .font(.system(size: 13, design: .rounded))
+                        .font(.system(.footnote, design: .rounded))
+                        .minimumScaleFactor(0.6)
                         .foregroundStyle(
                             isToday
                                 ? Color(red: 0.25, green: 0.50, blue: 0.28)

@@ -105,7 +105,7 @@ struct GardenGuideView: View {
             .overlay(alignment: .topTrailing) {
                 Button(action: onDone) {
                     Image(systemName: "xmark")
-                        .font(.system(size: 13, weight: .semibold))
+                        .font(.system(.footnote).weight(.semibold))
                         .foregroundStyle(Garden.inkSoft)
                         .frame(width: 34, height: 34)
                         .background(Circle().fill(Garden.creamWarm))

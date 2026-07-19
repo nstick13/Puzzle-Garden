@@ -191,7 +191,7 @@ struct AreaPlot: View {
                 .foregroundStyle(Garden.ink)
             if unlocked {
                 Text(complete ? "in bloom" : "\(bloomed)/\(area.bedCount)")
-                    .font(.system(size: 12, weight: .semibold, design: .rounded))
+                    .font(.system(.caption, design: .rounded).weight(.semibold))
                     .foregroundStyle(complete ? Garden.green : Garden.inkSoft)
                     .padding(.horizontal, 7)
                     .padding(.vertical, 2)
@@ -267,7 +267,7 @@ struct AreaPlot: View {
                 }
                 if watering {
                     Text("Tap a plant to water it")
-                        .font(.system(size: 12, weight: .semibold, design: .rounded))
+                        .font(.system(.caption, design: .rounded).weight(.semibold))
                         .foregroundStyle(Garden.inkSoft)
                         .padding(.horizontal, 12)
                         .padding(.vertical, 6)
@@ -318,7 +318,7 @@ struct AreaPlot: View {
                             .shadow(color: .black.opacity(0.14), radius: 5, y: 2)
                     )
                 Text("\(count)")
-                    .font(.system(size: 11, weight: .bold, design: .rounded))
+                    .font(.system(.caption2, design: .rounded).weight(.bold))
                     .foregroundStyle(.white)
                     .frame(width: 18, height: 18)
                     .background(Circle().fill(Garden.leaf))

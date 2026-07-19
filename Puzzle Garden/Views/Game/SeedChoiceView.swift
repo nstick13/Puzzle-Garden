@@ -44,17 +44,18 @@ private struct SeedOptionCard: View {
                             radius: glow ? 10 : 5)
 
                 Text(SpeciesName.displayName(for: option.assetBase))
-                    .font(.system(size: 12, weight: .semibold, design: .rounded))
+                    .font(.system(.caption, design: .rounded).weight(.semibold))
                     .foregroundStyle(Garden.ink)
-                    .lineLimit(1)
+                    .lineLimit(2)
                     .minimumScaleFactor(0.75)
+                    .multilineTextAlignment(.center)
 
                 if option.isRare {
                     HStack(spacing: 3) {
                         Image(systemName: "sparkles")
                         Text("Golden")
                     }
-                    .font(.system(size: 10, weight: .bold, design: .rounded))
+                    .font(.system(.caption2, design: .rounded).weight(.bold))
                     .foregroundStyle(Color(red: 0.55, green: 0.40, blue: 0.10))
                 }
             }
@@ -124,6 +125,8 @@ struct WateringCanMeter: View {
                 Text("Your garden is well watered 🌿")
                     .font(.system(.subheadline, design: .rounded))
                     .foregroundStyle(Color(red: 0.30, green: 0.22, blue: 0.14))
+                    .fixedSize(horizontal: false, vertical: true)
+                    .multilineTextAlignment(.leading)
             }
 
             HStack(spacing: 6) {

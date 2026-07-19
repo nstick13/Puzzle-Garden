@@ -84,7 +84,7 @@ struct StatsView: View {
                     if let best = playerData.stats.bestTimes[size] {
                         if let medal = TimeMedal.medal(for: best, size: size) {
                             Image(systemName: "medal.fill")
-                                .font(.system(size: 14))
+                                .font(.system(.subheadline))
                                 .foregroundStyle(medalColor(medal))
                                 .accessibilityLabel("\(medal.displayName) medal")
                         }
@@ -121,10 +121,12 @@ struct StatsView: View {
     private func statCard(title: String, value: String, icon: String, color: Color) -> some View {
         VStack(spacing: 8) {
             Image(systemName: icon)
-                .font(.system(size: 24))
+                .font(.system(.title2))
                 .foregroundStyle(color)
             Text(value)
-                .font(.system(size: 36, weight: .bold, design: .rounded))
+                .font(.system(.largeTitle, design: .rounded).bold())
+                .minimumScaleFactor(0.6)
+                .lineLimit(1)
                 .foregroundStyle(Color(red: 0.20, green: 0.15, blue: 0.10))
             Text(title)
                 .font(.system(.caption, design: .rounded))

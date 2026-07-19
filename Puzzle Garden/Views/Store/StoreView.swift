@@ -91,7 +91,7 @@ struct StoreView: View {
     private func benefitRow(icon: String, text: String) -> some View {
         HStack(spacing: 12) {
             Image(systemName: icon)
-                .font(.system(size: 16))
+                .font(.system(.body))
                 .foregroundStyle(Color(red: 0.25, green: 0.50, blue: 0.28))
                 .frame(width: 24)
             Text(text)

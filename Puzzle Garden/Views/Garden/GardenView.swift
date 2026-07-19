@@ -93,7 +93,7 @@ struct BedStageView: View {
             Image(systemName: "sparkles")
             Text("in bloom")
         }
-        .font(.system(size: 11, weight: .semibold, design: .rounded))
+        .font(.system(.caption, design: .rounded).weight(.semibold))
         .foregroundStyle(Garden.green)
         .padding(.horizontal, 8)
         .padding(.vertical, 3)

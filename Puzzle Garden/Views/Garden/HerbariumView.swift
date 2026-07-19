@@ -121,7 +121,7 @@ struct HerbariumView: View {
             }
             .frame(width: 34, height: 34)
             Text("current")
-                .font(.system(size: 10, weight: .semibold, design: .rounded))
+                .font(.system(.caption2, design: .rounded).weight(.semibold))
                 .foregroundStyle(Garden.inkSoft)
         }
     }
@@ -165,9 +165,9 @@ struct HerbariumView: View {
                     let n = area.allSpecies.filter { golden.contains($0) }.count
                     HStack(spacing: 4) {
                         Image(systemName: area.systemIcon)
-                            .font(.system(size: 10))
+                            .font(.system(.caption2))
                         Text("\(n)/\(area.allSpecies.count)")
-                            .font(.system(size: 11, weight: .semibold, design: .rounded))
+                            .font(.system(.caption, design: .rounded).weight(.semibold))
                     }
                     .foregroundStyle(n == area.allSpecies.count ? Garden.gold : Garden.inkSoft)
                     .frame(maxWidth: .infinity)
@@ -236,9 +236,10 @@ struct HerbariumView: View {
                     .shadow(color: isGolden ? Garden.gold.opacity(0.7) : .clear, radius: 6)
 
                 Text(isFound ? SpeciesName.displayName(for: species) : "???")
-                    .font(.system(size: 11, weight: .semibold, design: .rounded))
+                    .font(.system(.caption, design: .rounded).weight(.semibold))
                     .foregroundStyle(isFound ? Garden.ink : Garden.inkSoft.opacity(0.6))
                     .lineLimit(1)
+                    .minimumScaleFactor(0.7)
                     .minimumScaleFactor(0.7)
             }
             .padding(.vertical, 10)
@@ -285,9 +286,10 @@ struct HerbariumView: View {
                         .saturation(earned ? 1 : 0)
                         .opacity(earned ? 1 : 0.22)
                     Text(earned ? SpeciesName.displayName(for: decor) : "???")
-                        .font(.system(size: 9, weight: .medium, design: .rounded))
+                        .font(.system(.caption2, design: .rounded).weight(.medium))
                         .foregroundStyle(earned ? Garden.inkSoft : Garden.inkSoft.opacity(0.5))
                         .lineLimit(1)
+                        .minimumScaleFactor(0.7)
                 }
                 .frame(maxWidth: .infinity)
             }

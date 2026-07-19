@@ -115,7 +115,7 @@ struct HomeView: View {
                                 .foregroundStyle(Color(red: 0.45, green: 0.35, blue: 0.25))
                             if !storeManager.hasFullAccess {
                                 Image(systemName: "lock.fill")
-                                    .font(.system(size: 11))
+                                    .font(.system(.caption))
                                     .foregroundStyle(Color(red: 0.72, green: 0.55, blue: 0.35))
                             }
                         }
@@ -134,7 +134,7 @@ struct HomeView: View {
                                 Text(selectedDifficulty.label)
                                     .font(.system(.subheadline, design: .rounded).weight(.semibold))
                                 Image(systemName: "chevron.up.chevron.down")
-                                    .font(.system(size: 11))
+                                    .font(.system(.caption))
                             }
                             .foregroundStyle(Color(red: 0.45, green: 0.35, blue: 0.25))
                             .padding(.vertical, 12)

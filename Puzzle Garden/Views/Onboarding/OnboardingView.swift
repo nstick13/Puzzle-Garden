@@ -70,7 +70,7 @@ private struct MechanicPage: View {
                 Spacer().frame(height: 56)
 
                 Text("How to grow\nyour garden")
-                    .font(.system(size: 30, weight: .bold, design: .rounded))
+                    .font(.system(.title, design: .rounded).bold())
                     .foregroundStyle(warmGreen)
                     .multilineTextAlignment(.center)
 
@@ -105,12 +105,13 @@ private struct RuleRow: View {
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
             Image(systemName: icon)
-                .font(.system(size: 18))
+                .font(.system(.body))
                 .foregroundStyle(iconColor)
                 .frame(width: 28)
             Text(text)
                 .font(.system(.subheadline, design: .rounded))
                 .foregroundStyle(Color(red: 0.30, green: 0.25, blue: 0.20))
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 }
@@ -125,19 +126,21 @@ private struct DeductionPage: View {
     private let warmGray  = Color(red: 0.45, green: 0.42, blue: 0.38)
 
     var body: some View {
-        VStack(spacing: 24) {
-            Spacer().frame(height: 72)
+        ScrollView {
+            VStack(spacing: 24) {
+                Spacer().frame(height: 72)
 
-            Text("You never\nhave to guess")
-                .font(.system(size: 30, weight: .bold, design: .rounded))
-                .foregroundStyle(warmGreen)
-                .multilineTextAlignment(.center)
+                Text("You never\nhave to guess")
+                    .font(.system(.title, design: .rounded).bold())
+                    .foregroundStyle(warmGreen)
+                    .multilineTextAlignment(.center)
 
-            DeductionBoard()
-                .padding(.horizontal, 44)
-
-            Spacer()
+                DeductionBoard()
+                    .padding(.horizontal, 44)
+            }
+            .padding(.bottom, 64)
         }
+        .scrollBounceBehavior(.basedOnSize)
     }
 }
 
@@ -315,29 +318,31 @@ private struct ControlsPage: View {
     private let warmGray  = Color(red: 0.45, green: 0.42, blue: 0.38)
 
     var body: some View {
-        VStack(spacing: 28) {
-            Spacer().frame(height: 72)
+        ScrollView {
+            VStack(spacing: 28) {
+                Spacer().frame(height: 72)
 
-            Text("Two taps\nto play")
-                .font(.system(size: 30, weight: .bold, design: .rounded))
-                .foregroundStyle(warmGreen)
-                .multilineTextAlignment(.center)
+                Text("Two taps\nto play")
+                    .font(.system(.title, design: .rounded).bold())
+                    .foregroundStyle(warmGreen)
+                    .multilineTextAlignment(.center)
 
-            TapDemoCell()
-                .padding(.vertical, 4)
+                TapDemoCell()
+                    .padding(.vertical, 4)
 
-            VStack(alignment: .leading, spacing: 14) {
-                RuleRow(icon: "hand.point.up.left",
-                        iconColor: Color(red: 0.769, green: 0.443, blue: 0.294),
-                        text: "**Single tap** to rule a square out — tap again to clear it")
-                RuleRow(icon: "hand.tap.fill",
-                        iconColor: warmGreen,
-                        text: "**Double tap** to plant a flower. Only a quick double tap counts as a guess")
+                VStack(alignment: .leading, spacing: 14) {
+                    RuleRow(icon: "hand.point.up.left",
+                            iconColor: Color(red: 0.769, green: 0.443, blue: 0.294),
+                            text: "**Single tap** to rule a square out — tap again to clear it")
+                    RuleRow(icon: "hand.tap.fill",
+                            iconColor: warmGreen,
+                            text: "**Double tap** to plant a flower. Only a quick double tap counts as a guess")
+                }
+                .padding(.horizontal, 36)
             }
-            .padding(.horizontal, 36)
-
-            Spacer()
+            .padding(.bottom, 64)
         }
+        .scrollBounceBehavior(.basedOnSize)
     }
 }
 
@@ -432,25 +437,27 @@ private struct TapDemoCell: View {
     }
 }
 
-// 4×4 grid demonstrating the mechanic
+// 4×4 grid demonstrating the mechanic.
+// Same hand-verified solvable layout as DeductionPage: exactly one flower per
+// row, column, and region, and no two flowers touch (not even diagonally).
 private struct MechanicGrid: View {
     // Region color index per cell [row][col]
     private let regions: [[Int]] = [
         [0, 0, 1, 1],
-        [0, 2, 2, 1],
-        [3, 2, 3, 3],
-        [3, 3, 2, 1],
+        [2, 0, 0, 1],
+        [2, 2, 3, 1],
+        [2, 3, 3, 3],
     ]
 
     // Correct flower placements: (row, col)
     private let flowers: Set<GridIndex> = [
-        GridIndex(row: 0, col: 3),
-        GridIndex(row: 1, col: 0),
-        GridIndex(row: 2, col: 2),
-        GridIndex(row: 3, col: 1),
+        GridIndex(row: 0, col: 1),
+        GridIndex(row: 1, col: 3),
+        GridIndex(row: 2, col: 0),
+        GridIndex(row: 3, col: 2),
     ]
 
-    // Wrong/invalid cell demonstrating adjacency rule (diagonal to flower at 0,3)
+    // Wrong/invalid cell demonstrating adjacency rule (diagonal to flower at 0,1)
     private let invalidCell = GridIndex(row: 1, col: 2)
 
     private let regionColors: [Color] = [
@@ -525,29 +532,32 @@ private struct GardenPage: View {
     ]
 
     var body: some View {
-        VStack(spacing: 28) {
-            Spacer().frame(height: 72)
+        ScrollView {
+            VStack(spacing: 28) {
+                Spacer().frame(height: 72)
 
-            Text("Every puzzle\nplants something new")
-                .font(.system(size: 30, weight: .bold, design: .rounded))
-                .foregroundStyle(warmGreen)
-                .multilineTextAlignment(.center)
-                .padding(.horizontal, 32)
+                Text("Every puzzle\nplants something new")
+                    .font(.system(.title, design: .rounded).bold())
+                    .foregroundStyle(warmGreen)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 32)
 
-            GardenPlotGrid(plotsFilled: plotsFilled, visibleCount: visibleCount)
-                .padding(.horizontal, 50)
-                .onAppear {
-                    animatePlants()
-                }
+                GardenPlotGrid(plotsFilled: plotsFilled, visibleCount: visibleCount)
+                    .padding(.horizontal, 50)
+                    .onAppear {
+                        animatePlants()
+                    }
 
-            Text("Solve puzzles. Watch your garden grow.")
-                .font(.system(.headline, design: .rounded))
-                .foregroundStyle(warmGray)
-                .multilineTextAlignment(.center)
-                .padding(.horizontal, 32)
-
-            Spacer()
+                Text("Solve puzzles. Watch your garden grow.")
+                    .font(.system(.headline, design: .rounded))
+                    .foregroundStyle(warmGray)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 32)
+            }
+            // Room for the page dots and the "Get started" safe-area button.
+            .padding(.bottom, 96)
         }
+        .scrollBounceBehavior(.basedOnSize)
     }
 
     private func animatePlants() {

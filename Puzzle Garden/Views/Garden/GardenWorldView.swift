@@ -473,7 +473,7 @@ private struct GardenWorldCanvas: View {
     private func hudButton(system: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: system)
-                .font(.system(size: 17, weight: .semibold))
+                .font(.system(.body).weight(.semibold))
                 .foregroundStyle(Garden.green)
                 .frame(width: 44, height: 44)
                 .background(Circle().fill(Garden.cream.opacity(0.92))

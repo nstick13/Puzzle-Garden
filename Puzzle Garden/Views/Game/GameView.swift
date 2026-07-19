@@ -126,7 +126,7 @@ struct GameView: View {
                 confirmClear = true
             } label: {
                 Image(systemName: "arrow.counterclockwise")
-                    .font(.system(size: 14))
+                    .font(.system(.subheadline))
                     .foregroundStyle(Color(red: 0.45, green: 0.35, blue: 0.25))
             }
             .disabled(game.isSolved)
@@ -144,7 +144,7 @@ struct GameView: View {
                 withAnimation(.easeInOut(duration: 0.2)) { showRules.toggle() }
             } label: {
                 Image(systemName: showRules ? "eye.fill" : "eye.slash")
-                    .font(.system(size: 14))
+                    .font(.system(.subheadline))
                     .foregroundStyle(Color(red: 0.45, green: 0.35, blue: 0.25))
             }
 
@@ -171,9 +171,11 @@ struct GameView: View {
     private func ruleChip(_ text: String, icon: String) -> some View {
         HStack(spacing: 4) {
             Image(systemName: icon)
-                .font(.system(size: 10))
+                .font(.system(.caption2, design: .rounded))
             Text(text)
-                .font(.system(size: 11, design: .rounded))
+                .font(.system(.caption, design: .rounded))
+                .fixedSize(horizontal: false, vertical: true)
+                .multilineTextAlignment(.center)
         }
         .foregroundStyle(Color(red: 0.40, green: 0.30, blue: 0.20))
         .padding(.horizontal, 8)
@@ -234,6 +236,9 @@ struct GameView: View {
             Color(red: 0.97, green: 0.95, blue: 0.90)
                 .ignoresSafeArea()
 
+            // Scrolls when large Dynamic Type sizes make the content taller than
+            // the screen — otherwise SwiftUI compresses the chips and truncates text.
+            ScrollView {
             VStack(spacing: 16) {
                 Text("☀️")
                     .font(.system(size: 72))
@@ -257,6 +262,7 @@ struct GameView: View {
                     HStack(spacing: 6) {
                         Image(systemName: "trophy.fill")
                         Text("New personal best!")
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                     .font(.system(.subheadline, design: .rounded).bold())
                     .foregroundStyle(Color(red: 0.55, green: 0.40, blue: 0.10))
@@ -272,6 +278,8 @@ struct GameView: View {
                     HStack(spacing: 6) {
                         Image(systemName: "checkmark.seal.fill")
                         Text(hardMode ? "Flawless — in Thorns!" : "Flawless — no wrong guesses")
+                            .fixedSize(horizontal: false, vertical: true)
+                            .multilineTextAlignment(.leading)
                     }
                     .font(.system(.subheadline, design: .rounded).bold())
                     .foregroundStyle(Color(red: 0.20, green: 0.38, blue: 0.22))
@@ -334,7 +342,7 @@ struct GameView: View {
                                 HStack(spacing: 4) {
                                     Text(nextSize.label)
                                     Image(systemName: "chevron.up.chevron.down")
-                                        .font(.system(size: 10, weight: .semibold))
+                                        .font(.system(.caption2).weight(.semibold))
                                 }
                                 .font(.system(.headline, design: .rounded))
                                 .foregroundStyle(Color(red: 0.25, green: 0.50, blue: 0.28))
@@ -369,6 +377,9 @@ struct GameView: View {
             }
             .padding(32)
             .animation(.spring(response: 0.4, dampingFraction: 0.8), value: plantedSeed)
+            .frame(maxWidth: .infinity)
+            }
+            .scrollBounceBehavior(.basedOnSize)
         }
     }
 
@@ -400,7 +411,7 @@ struct GameView: View {
                     HStack(spacing: 3) {
                         Text("See it in your garden")
                         Image(systemName: "chevron.right")
-                            .font(.system(size: 9, weight: .semibold))
+                            .font(.system(.caption2).weight(.semibold))
                     }
                     .font(.system(.caption, design: .rounded))
                     .foregroundStyle(Color(red: 0.45, green: 0.35, blue: 0.25))
