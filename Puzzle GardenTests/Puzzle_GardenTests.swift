@@ -294,3 +294,12 @@ struct GameStateWinTests {
         #expect(!state.conflicts.isEmpty, "Conflicts should be flagged")
     }
 }
+
+struct FreePlayTrialTests {
+    @Test func fiveFinishedPuzzlesThenPaywall() {
+        #expect(FreePlayTrial.remaining(afterSolves: 0) == 5)
+        #expect(FreePlayTrial.remaining(afterSolves: 4) == 1)
+        #expect(FreePlayTrial.remaining(afterSolves: 5) == 0)
+        #expect(FreePlayTrial.remaining(afterSolves: 12) == 0)
+    }
+}

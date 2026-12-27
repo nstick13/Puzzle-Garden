@@ -2,6 +2,16 @@ import Foundation
 import Observation
 import StoreKit
 
+/// The free Free Play allowance: finish `limit` puzzles of any size, then the paywall.
+/// Only finished puzzles count, so abandoning a board never costs the player one.
+enum FreePlayTrial {
+    static let limit = 5
+
+    static func remaining(afterSolves solves: Int) -> Int {
+        max(0, limit - solves)
+    }
+}
+
 @Observable
 final class StoreManager {
     static let shared = StoreManager()
@@ -12,6 +22,9 @@ final class StoreManager {
 
     private let productID = "com.puzzlegarden.fullaccess"
     private(set) var product: Product?
+    /// Free Play puzzles finished on this device (drives the free trial).
+    private(set) var freePlaySolves = UserDefaults.standard.integer(forKey: freePlaySolvesKey)
+    private static let freePlaySolvesKey = "freePlaySolves"
     private var transactionListener: Task<Void, Error>?
 
     private init() {
@@ -28,6 +41,17 @@ final class StoreManager {
 
     var priceString: String {
         product?.displayPrice ?? "$4.99"
+    }
+
+    // MARK: - Free Play trial
+
+    var freePlaysRemaining: Int { FreePlayTrial.remaining(afterSolves: freePlaySolves) }
+
+    var canStartFreePlay: Bool { hasFullAccess || freePlaysRemaining > 0 }
+
+    func recordFreePlaySolve() {
+        freePlaySolves += 1
+        UserDefaults.standard.set(freePlaySolves, forKey: Self.freePlaySolvesKey)
     }
 
     // MARK: - Purchase

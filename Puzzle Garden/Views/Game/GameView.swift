@@ -1,4 +1,5 @@
 import SwiftUI
+import StoreKit
 
 struct GameView: View {
     @State private var game: GameState
@@ -10,6 +11,7 @@ struct GameView: View {
     /// overlay, so switching sizes never needs a trip back to Home.
     @State private var nextSize: GridSize
     @State private var confirmClear = false
+    @State private var showPaywall = false
     /// The seed just chosen from this win's offer (drives the planted confirmation).
     @State private var plantedSeed: SeedOption?
     @AppStorage("showRules") private var showRules = true
@@ -20,7 +22,12 @@ struct GameView: View {
     // Generation fairness is untouched — every board stays no-guess solvable.
     @AppStorage("hardMode") private var hardMode = false
 
+    /// The rating prompt is requested once, after the third win or later.
+    @AppStorage("hasRequestedReview") private var hasRequestedReview = false
+
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.requestReview) private var requestReview
+    private let store = StoreManager.shared
 
     let isDaily: Bool
     var playerData: PlayerData
@@ -316,7 +323,7 @@ struct GameView: View {
                             primaryButtonLabel(Text("Continue"))
                         }
                     } else {
-                        // Free Play is unlimited — keep the player going without a trip
+                        // Free Play (unlimited with Full Access) — keep the player going without a trip
                         // home. The size chip beside the button switches grids in place.
                         HStack(spacing: 10) {
                             Button { loadNextPuzzle() } label: {
@@ -324,6 +331,8 @@ struct GameView: View {
                                     Group {
                                         if isLoadingNext {
                                             ProgressView().tint(.white)
+                                        } else if !store.canStartFreePlay {
+                                            Text("Unlock Free Play")
                                         } else {
                                             Text("Next Puzzle")
                                         }
@@ -331,6 +340,7 @@ struct GameView: View {
                                 )
                             }
                             .disabled(isLoadingNext)
+                            .sheet(isPresented: $showPaywall) { PaywallView() }
 
                             Menu {
                                 Picker("Grid size", selection: $nextSize) {
@@ -387,8 +397,19 @@ struct GameView: View {
     private func choose(_ option: SeedOption, from offer: SeedOffer) {
         plantedSeed = option
         playerData.plantSeed(option)
+        askForReviewIfEarned()
         SoundManager.shared.playFlowerPlaced()
         HapticsManager.shared.hapticFlowerPlaced()
+    }
+
+    /// Ask for a rating at a happy moment: a seed just went in, three or more wins deep.
+    private func askForReviewIfEarned() {
+        guard !hasRequestedReview, playerData.stats.totalSolved >= 3 else { return }
+        hasRequestedReview = true
+        Task {
+            try? await Task.sleep(for: .seconds(1.5))
+            requestReview()
+        }
     }
 
     /// The reward chip doubles as the deep link to the payoff: tapping it jumps to
@@ -479,6 +500,7 @@ struct GameView: View {
                 // "Solved in Thorns" = the mode was on at the moment of the win.
                 thorns: UserDefaults.standard.bool(forKey: "hardMode")
             )
+            if !isDaily { StoreManager.shared.recordFreePlaySolve() }
             SoundManager.shared.playSolve()
             HapticsManager.shared.hapticSolve()
         }
@@ -499,6 +521,10 @@ struct GameView: View {
     /// Generates the next Free Play puzzle at the chosen size (off the main thread — banked 9×9 is
     /// instant, smaller sizes generate live) and swaps it in.
     private func loadNextPuzzle() {
+        guard store.canStartFreePlay else {
+            showPaywall = true
+            return
+        }
         playerData.resolvePendingSeedOffer()
         let difficulty = nextSize
         isLoadingNext = true

@@ -1,10 +1,33 @@
 import SwiftUI
 
+enum DifficultySelection: Hashable {
+    case fixed(GridSize)
+    case random
+
+    var label: String {
+        switch self {
+        case .fixed(let size):
+            return size.label
+        case .random:
+            return "Random"
+        }
+    }
+
+    func resolveSize() -> GridSize {
+        switch self {
+        case .fixed(let size):
+            return size
+        case .random:
+            return GridSize.allCases.randomElement()!
+        }
+    }
+}
+
 struct HomeView: View {
     var playerData: PlayerData
     var storeManager: StoreManager
 
-    @State private var selectedDifficulty: GridSize = .five
+    @State private var selectedDifficulty: DifficultySelection = .fixed(.five)
     @State private var activeGame: GameState?
     @State private var isGenerating = false
     @State private var showPaywall = false
@@ -113,7 +136,11 @@ struct HomeView: View {
                             Text("Free Play")
                                 .font(.system(.footnote, design: .rounded).uppercaseSmallCaps())
                                 .foregroundStyle(Color(red: 0.45, green: 0.35, blue: 0.25))
-                            if !storeManager.hasFullAccess {
+                            if !storeManager.hasFullAccess && storeManager.canStartFreePlay {
+                                Text("\(storeManager.freePlaysRemaining) free left")
+                                    .font(.system(.caption, design: .rounded).bold())
+                                    .foregroundStyle(Color(red: 0.72, green: 0.55, blue: 0.35))
+                            } else if !storeManager.canStartFreePlay {
                                 Image(systemName: "lock.fill")
                                     .font(.system(.caption))
                                     .foregroundStyle(Color(red: 0.72, green: 0.55, blue: 0.35))
@@ -123,8 +150,10 @@ struct HomeView: View {
                         Menu {
                             Picker("Difficulty", selection: $selectedDifficulty) {
                                 ForEach(GridSize.allCases, id: \.self) { size in
-                                    Text(size.label).tag(size)
+                                    Text(size.label).tag(DifficultySelection.fixed(size))
                                 }
+                                Divider()
+                                Text("🎲 Random").tag(DifficultySelection.random)
                             }
                         } label: {
                             HStack {
@@ -142,16 +171,16 @@ struct HomeView: View {
                             .background(Color(red: 0.96, green: 0.93, blue: 0.86))
                             .clipShape(RoundedRectangle(cornerRadius: 12))
                         }
-                        .disabled(!storeManager.hasFullAccess)
+                        .disabled(!storeManager.canStartFreePlay)
                         .padding(.horizontal, 32)
-                        .opacity(storeManager.hasFullAccess ? 1 : 0.5)
+                        .opacity(storeManager.canStartFreePlay ? 1 : 0.5)
 
                         Button(action: handleFreePlayTap) {
                             Group {
                                 if isGenerating {
                                     ProgressView()
                                         .tint(.white)
-                                } else if storeManager.hasFullAccess {
+                                } else if storeManager.canStartFreePlay {
                                     Label("New Puzzle", systemImage: "leaf.fill")
                                         .font(.system(.headline, design: .rounded))
                                 } else {
@@ -176,9 +205,6 @@ struct HomeView: View {
             .navigationDestination(item: $activeGame) { game in
                 GameView(game: game, isDaily: session.isDaily, playerData: playerData)
             }
-            .sheet(isPresented: $showPaywall) {
-                StoreView(storeManager: storeManager) { showPaywall = false }
-            }
         }
     }
 
@@ -194,7 +220,7 @@ struct HomeView: View {
     }
 
     private func handleFreePlayTap() {
-        guard storeManager.hasFullAccess else {
+        guard storeManager.canStartFreePlay else {
             showPaywall = true
             return
         }
@@ -203,7 +229,8 @@ struct HomeView: View {
 
     private func generateFreePlay() {
         let seed = UInt64(Date().timeIntervalSince1970 * 1000)
-        generate(seed: seed, difficulty: selectedDifficulty, isDaily: false)
+        let difficulty = selectedDifficulty.resolveSize()
+        generate(seed: seed, difficulty: difficulty, isDaily: false)
     }
 
     private func generate(seed: UInt64, difficulty: GridSize, isDaily: Bool) {
