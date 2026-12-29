@@ -1,218 +1,80 @@
 import SwiftUI
 
-enum DifficultySelection: Hashable {
-    case fixed(GridSize)
-    case random
-
-    var label: String {
-        switch self {
-        case .fixed(let size):
-            return size.label
-        case .random:
-            return "Random"
-        }
-    }
-
-    func resolveSize() -> GridSize {
-        switch self {
-        case .fixed(let size):
-            return size
-        case .random:
-            return GridSize.allCases.randomElement()!
-        }
-    }
-}
-
+/// Your flowers on the shelf, and under it everything you can play.
 struct HomeView: View {
     var playerData: PlayerData
     var storeManager: StoreManager
 
-    @State private var selectedDifficulty: DifficultySelection = .fixed(.five)
-    private var launcher: GameLauncher { .shared }
-    private var isGenerating: Bool { launcher.isGenerating }
+    @State private var garden: HillGarden
+    @State private var cast: [HillSpecies]
+    @Environment(\.scenePhase) private var scenePhase
 
     /// In-progress game holder — backing out of a puzzle never discards it.
-    private var session: GameSession { GameSession.shared }
+    private var session: GameSession { .shared }
+
+    init(playerData: PlayerData, storeManager: StoreManager) {
+        self.playerData = playerData
+        self.storeManager = storeManager
+        _garden = State(initialValue: HillGarden(playerData.hill))
+        _cast = State(initialValue: HomeCast.today(on: playerData.hill))
+    }
 
     var body: some View {
-        NavigationStack {
-            ZStack {
-                Color(red: 0.97, green: 0.95, blue: 0.90)
-                    .ignoresSafeArea()
-
-                VStack(spacing: 32) {
-                    Spacer()
-
-                    // Logo / title
-                    VStack(spacing: 6) {
-                        Text("🌿")
-                            .font(.system(size: 64))
-                        Text("Puzzle Garden")
-                            .font(.system(.largeTitle, design: .rounded).bold())
-                            .foregroundStyle(Color(red: 0.20, green: 0.38, blue: 0.22))
-                        Text("Plant your logic")
-                            .font(.system(.subheadline, design: .rounded))
-                            .foregroundStyle(Color(red: 0.45, green: 0.35, blue: 0.25))
-
-                        if playerData.stats.currentStreak > 0 {
-                            Text("\(playerData.stats.currentStreak)-day streak")
-                                .font(.system(.caption, design: .rounded).bold())
-                                .foregroundStyle(Color(red: 0.72, green: 0.55, blue: 0.35))
-                                .padding(.horizontal, 10)
-                                .padding(.vertical, 4)
-                                .background(
-                                    Capsule()
-                                        .fill(Color(red: 0.72, green: 0.55, blue: 0.35).opacity(0.15))
-                                )
-                        }
+        // Ticks over so night falls, and a new day's puzzle arrives, while Home is open.
+        TimelineView(.everyMinute) { ctx in
+            let night = garden.isNight(at: ctx.date)
+            GeometryReader { g in
+                ScrollView {
+                    VStack(spacing: 22) {
+                        HomeSet(garden: garden, cast: cast, night: night, screen: g.fullSize, topInset: g.safeAreaInsets.top)
+                        cards
+                            .padding(.horizontal, 22)
+                            .frame(maxWidth: 520)
                     }
-
-                    // Resume an in-progress puzzle (survives leaving to the garden).
-                    if let inProgress = session.resumable {
-                        Button { launcher.resume() } label: {
-                            HStack {
-                                Label("Resume \(inProgress.puzzle.difficulty.label) puzzle",
-                                      systemImage: "play.fill")
-                                    .font(.system(.headline, design: .rounded))
-                                Spacer()
-                                Text(timeLabel(inProgress.elapsedSeconds))
-                                    .font(.system(.subheadline, design: .rounded))
-                                    .monospacedDigit()
-                                    .opacity(0.85)
-                            }
-                            .padding(.vertical, 14)
-                            .padding(.horizontal, 18)
-                            .background(Color(red: 0.25, green: 0.50, blue: 0.28).opacity(0.12))
-                            .foregroundStyle(Color(red: 0.20, green: 0.38, blue: 0.22))
-                            .clipShape(RoundedRectangle(cornerRadius: 14))
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 14)
-                                    .stroke(Color(red: 0.25, green: 0.50, blue: 0.28).opacity(0.35),
-                                            lineWidth: 1)
-                            )
-                            // The cat naps on the paused puzzle until you come back.
-                            .overlay(alignment: .topTrailing) {
-                                HStack(alignment: .top, spacing: 2) {
-                                    CatView(asleep: true, walkPhase: 0, height: 24)
-                                    Text("z z")
-                                        .font(.system(size: 10, weight: .semibold, design: .rounded))
-                                        .foregroundStyle(Color(red: 0.45, green: 0.35, blue: 0.25).opacity(0.7))
-                                        .offset(y: -6)
-                                }
-                                .offset(x: -14, y: -19)
-                                .allowsHitTesting(false)
-                                .accessibilityHidden(true)
-                            }
-                        }
-                        .padding(.horizontal, 32)
-                    }
-
-                    // Daily puzzle button (always free)
-                    Button(action: generateDaily) {
-                        HStack {
-                            Label("Today's Puzzle", systemImage: "sun.max.fill")
-                                .font(.system(.headline, design: .rounded))
-                            if playerData.isDailySolved() {
-                                Image(systemName: "checkmark.circle.fill")
-                                    .font(.system(.headline))
-                            }
-                        }
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 14)
-                        .background(
-                            playerData.isDailySolved()
-                                ? Color(red: 0.45, green: 0.65, blue: 0.48)
-                                : Color(red: 0.25, green: 0.50, blue: 0.28)
-                        )
-                        .foregroundStyle(.white)
-                        .clipShape(RoundedRectangle(cornerRadius: 14))
-                    }
-                    .padding(.horizontal, 32)
-
-                    // Free play section (gated behind purchase)
-                    VStack(spacing: 12) {
-                        HStack {
-                            Text("Free Play")
-                                .font(.system(.footnote, design: .rounded).uppercaseSmallCaps())
-                                .foregroundStyle(Color(red: 0.45, green: 0.35, blue: 0.25))
-                            if !storeManager.hasFullAccess && storeManager.canStartFreePlay {
-                                Text("\(storeManager.freePlaysRemaining) free left")
-                                    .font(.system(.caption, design: .rounded).bold())
-                                    .foregroundStyle(Color(red: 0.72, green: 0.55, blue: 0.35))
-                            } else if !storeManager.canStartFreePlay {
-                                Image(systemName: "lock.fill")
-                                    .font(.system(.caption))
-                                    .foregroundStyle(Color(red: 0.72, green: 0.55, blue: 0.35))
-                            }
-                        }
-
-                        Menu {
-                            Picker("Difficulty", selection: $selectedDifficulty) {
-                                ForEach(GridSize.allCases, id: \.self) { size in
-                                    Text(size.label).tag(DifficultySelection.fixed(size))
-                                }
-                                Divider()
-                                Text("🎲 Random").tag(DifficultySelection.random)
-                            }
-                        } label: {
-                            HStack {
-                                Text("Grid size")
-                                    .font(.system(.subheadline, design: .rounded))
-                                Spacer()
-                                Text(selectedDifficulty.label)
-                                    .font(.system(.subheadline, design: .rounded).weight(.semibold))
-                                Image(systemName: "chevron.up.chevron.down")
-                                    .font(.system(.caption))
-                            }
-                            .foregroundStyle(Color(red: 0.45, green: 0.35, blue: 0.25))
-                            .padding(.vertical, 12)
-                            .padding(.horizontal, 16)
-                            .background(Color(red: 0.96, green: 0.93, blue: 0.86))
-                            .clipShape(RoundedRectangle(cornerRadius: 12))
-                        }
-                        .disabled(!storeManager.canStartFreePlay)
-                        .padding(.horizontal, 32)
-                        .opacity(storeManager.canStartFreePlay ? 1 : 0.5)
-
-                        Button(action: handleFreePlayTap) {
-                            Group {
-                                if isGenerating {
-                                    ProgressView()
-                                        .tint(.white)
-                                } else if storeManager.canStartFreePlay {
-                                    Label("New Puzzle", systemImage: "leaf.fill")
-                                        .font(.system(.headline, design: .rounded))
-                                } else {
-                                    Label("Unlock Free Play", systemImage: "lock.open.fill")
-                                        .font(.system(.headline, design: .rounded))
-                                }
-                            }
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 14)
-                            .background(Color(red: 0.72, green: 0.55, blue: 0.35))
-                            .foregroundStyle(.white)
-                            .clipShape(RoundedRectangle(cornerRadius: 14))
-                        }
-                        .disabled(isGenerating)
-                        .padding(.horizontal, 32)
-                    }
-
-                    Spacer()
+                    .padding(.bottom, 24)
+                    .frame(maxWidth: .infinity)
                 }
+                .scrollBounceBehavior(.basedOnSize)
             }
+            .background { HomeWall(night: night) }
+            // Whoever today's puzzle was for takes the middle of the shelf. (Goes back to
+            // unsolved at midnight, which brings out the new day's cast.)
+            .onChange(of: playerData.isDailySolved()) { _, solved in
+                cast = HomeCast.today(on: playerData.hill, featuring: solved ? playerData.lastOutcome?.species : nil)
+            }
+        }
+        .onChange(of: playerData.hill) { _, hill in
+            garden.show(hill)
+            cast = HomeCast.today(on: hill)
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { cast = HomeCast.today(on: playerData.hill) }
         }
     }
 
-    // MARK: - Actions
+    // MARK: Cards
 
-    private func generateDaily() { launcher.playDaily() }
-
-    private func handleFreePlayTap() {
-        launcher.play(for: playerData.hill.neediest, size: selectedDifficulty.resolveSize())
+    /// Only one button is ever the loud one: the daily, then whatever is left to do.
+    private var cards: some View {
+        let solved = playerData.isDailySolved()
+        let paused = session.resumable
+        let pausedDaily = paused != nil && session.isDaily
+        return VStack(spacing: 16) {
+            // A half-done daily is resumed, not offered twice.
+            if !pausedDaily { HomeDailyCard(playerData: playerData, solved: solved) }
+            if let paused {
+                HomeResumeCard(game: paused, isDaily: pausedDaily, loud: solved || pausedDaily)
+            }
+            HomeFreePlayCard(species: playerData.hill.neediest, store: storeManager, loud: solved && paused == nil)
+        }
     }
+}
 
-    private func timeLabel(_ seconds: Int) -> String {
-        String(format: "%d:%02d", seconds / 60, seconds % 60)
+extension GeometryProxy {
+    /// Including the safe areas.
+    var fullSize: CGSize {
+        CGSize(width: size.width + safeAreaInsets.leading + safeAreaInsets.trailing,
+               height: size.height + safeAreaInsets.top + safeAreaInsets.bottom)
     }
 }
 
