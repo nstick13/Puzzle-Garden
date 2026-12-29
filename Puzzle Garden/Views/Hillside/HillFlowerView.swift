@@ -83,6 +83,7 @@ struct HillPatchView: View {
         let patch = garden.shown.patch(species)
         ZStack(alignment: .bottom) {
             HillBlooms(species: species, blooms: patch.blooms, golden: patch.golden)
+                .accessibilityHidden(true)   // the character's label counts them
             TimelineView(HillClock.schedule(reduceMotion: reduceMotion)) { ctx in
                 let mood = garden.mood(of: species, date: ctx.date, catSide: catSide(ctx.date))
                 ZStack(alignment: .bottom) {

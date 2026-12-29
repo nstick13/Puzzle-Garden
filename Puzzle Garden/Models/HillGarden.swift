@@ -13,6 +13,8 @@ final class HillGarden {
     /// When each patch was last watered; drives the falling drops.
     private(set) var wateredAt: [HillSpecies: Date] = [:]
     private(set) var away = false
+    /// Debug: every hidden visitor at once, instead of one a day.
+    var showsEveryVisitor = false
     var clock: Clock = .auto
 
     init(_ progress: HillProgress) { shown = progress }

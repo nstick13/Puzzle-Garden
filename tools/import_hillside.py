@@ -87,6 +87,12 @@ def parts():
             k = min(1, (330 if name.startswith("stem") else 280) / max(im.size))
             save(im.resize((round(im.width * k), round(im.height * k)), Image.LANCZOS), f"hill_{name}")
 
+def visitors():
+    """Hidden garden visitors, one of which turns up somewhere on the hill each day."""
+    for name, im in zip(["bee", "ladybird", "frog", "hedgehog", "mole", "duck"], apart(load("sheet-1", SRC.parent / "visitors"))):
+        k = 260 / max(im.size)
+        save(im.resize((round(im.width * k), round(im.height * k)), Image.LANCZOS), f"hill_visitor_{name}")
+
 def golden():
     """A gold-paper copy of every small plant: petals and fruit turn gold, greenery stays green."""
     for f in sorted(DST.glob("hill_mini_*.imageset/*.png")):
@@ -134,4 +140,4 @@ def leaves():
 
 DST.mkdir(parents=True, exist_ok=True)
 (DST / "Contents.json").write_text(json.dumps({"info": {"author": "xcode", "version": 1}}, indent=2))
-heads(); pieces(); parts(); golden(); paper(); leaves()
+heads(); pieces(); parts(); visitors(); golden(); paper(); leaves()

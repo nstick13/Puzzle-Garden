@@ -13,6 +13,7 @@ struct HillsideView: View {
     /// The flower whose card is open.
     @State private var chosen: HillSpecies?
     @State private var greeted = false
+    @State private var showWhosWho = false
     /// Debug: showing something other than the saved garden.
     @State private var pretending = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -48,6 +49,7 @@ struct HillsideView: View {
         }
         .task(id: isWatching) { if isWatching { await arrive() } }
         .sensoryFeedback(.selection, trigger: chosen)
+        .sheet(isPresented: $showWhosWho) { HerbariumView(playerData: playerData) }
     }
 
     // MARK: Arriving
@@ -124,6 +126,8 @@ struct HillsideView: View {
                       systemImage: camera.isFar ? "plus.magnifyingglass" : "mountain.2.fill")
             }
             .buttonStyle(.paper(.secondary, wide: false))
+            Button("Who's who") { showWhosWho = true }
+                .buttonStyle(.paper(.secondary, wide: false, seed: 14))
             #if DEBUG
             testMenu
             #endif
@@ -138,6 +142,7 @@ struct HillsideView: View {
             Button("A brand new hill") { pretend(HillProgress()) }
             Button("My real garden") { pretending = false; garden.show(playerData.hill) }
             Button(garden.away ? "Come back" : "Been away a week") { garden.setAway(!garden.away) }
+            Button("Every hidden visitor") { garden.showsEveryVisitor.toggle() }
             Button("Daily: water everyone") { garden.waterEveryone() }
             Picker("Time of day", selection: $garden.clock) {
                 ForEach(HillGarden.Clock.allCases, id: \.self) { Text($0.rawValue).tag($0) }
@@ -242,6 +247,7 @@ private struct HillScene: View {
             ForEach(HillSpecies.allCases.sorted { $0.spot.y < $1.spot.y }) { s in
                 if garden.shown.isHere(s) { patch(s) } else if garden.shown.newcomer == s { sprout(s) }
             }
+            HillVisitorView(garden: garden, reduceMotion: reduceMotion, everyone: garden.showsEveryVisitor)
             HillCatView(garden: garden, reduceMotion: reduceMotion)
         }
         .frame(width: HillMap.size.width, height: HillMap.size.height, alignment: .topLeading)
