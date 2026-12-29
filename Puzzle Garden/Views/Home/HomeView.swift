@@ -58,7 +58,7 @@ struct HomeView: View {
     private var cards: some View {
         let solved = playerData.isDailySolved()
         let paused = session.resumable
-        let pausedDaily = paused != nil && session.isDaily
+        let pausedDaily = session.resumableIsDaily
         return VStack(spacing: 16) {
             // A half-done daily is resumed, not offered twice.
             if !pausedDaily { HomeDailyCard(playerData: playerData, solved: solved) }

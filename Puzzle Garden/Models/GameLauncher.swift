@@ -16,7 +16,7 @@ final class GameLauncher {
 
     /// Today's puzzle, resuming it if it's already under way.
     func playDaily() {
-        if let game = session.resumable, session.isDaily { current = game; return }
+        if let game = session.resume(daily: true) { current = game; return }
         // A replay earns nothing, so it's for a resident: tomorrow's newcomer stays a surprise.
         let species = player.isDailySolved() ? player.hill.neediest : player.hill.dailySpecies
         generate(seed: DailyPuzzleManager.todaySeed(), size: .five, isDaily: true, species: species)
@@ -28,7 +28,7 @@ final class GameLauncher {
         generate(seed: UInt64(Date().timeIntervalSince1970 * 1000), size: size, isDaily: false, species: species)
     }
 
-    func resume() { current = session.resumable }
+    func resume() { current = session.resume(daily: session.resumableIsDaily) }
 
     private func generate(seed: UInt64, size: GridSize, isDaily: Bool, species: HillSpecies) {
         guard !isGenerating else { return }

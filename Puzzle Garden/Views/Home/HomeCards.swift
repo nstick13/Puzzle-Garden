@@ -39,8 +39,8 @@ struct HomeDailyCard: View {
 
     @ViewBuilder
     private var streak: some View {
-        let days = playerData.stats.currentStreak
-        if days > 0 {
+        // Not the saved number, which outlives a streak that has ended.
+        if case .going(let days, _, _) = DailyRun(stats: playerData.stats, history: playerData.dailyHistory) {
             PaperTag(text: "\(days) day streak", color: Paper.gold)
                 .rotationEffect(.degrees(2))
         }
