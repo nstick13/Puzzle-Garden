@@ -1,60 +1,21 @@
 import SwiftUI
 
-// MARK: - v3 hill prototype model
-//
-// One character per species. Playing for a flower adds blooms around it, so a single plant
-// becomes a drift of colour (V3.md). Sample data only: lives in memory, never touches PlayerData.
-
-enum HillSpecies: String, CaseIterable, Identifiable {
-    case marigold, tulip, daisy
-    var id: String { rawValue }
-    var name: String { rawValue.capitalized }
-    fileprivate var number: Int { Self.allCases.firstIndex(of: self) ?? 0 }
-}
-
-enum HillMood: String {
-    case content, delighted, sulking, asleep
-    case lookLeft = "look_left"
-    case lookRight = "look_right"
-}
-
-/// The four landscapes, in the order they are reached (bottom of the hill first).
-enum HillArea: Int, CaseIterable {
-    case flowerbeds, orchard, pond, meadow
-    var name: String { ["Flowerbeds", "Orchard", "Lily Pond", "Meadow"][rawValue] }
-}
-
-/// A character and the blooms that have grown around it.
-struct HillPatch: Identifiable, Equatable {
-    static let fullSize = 13
-
-    let species: HillSpecies
-    var blooms: Int
-    var id: HillSpecies { species }
-}
-
+/// The hill as it looks right now: what has been shown growing so far, and how everyone feels.
+/// `HillProgress` is the truth; this catches up with it while the player watches.
 @Observable
 final class HillGarden {
     enum Clock: String, CaseIterable { case auto = "Real time", day = "Day", night = "Night" }
 
     struct Reaction { let mood: HillMood; let start: Date; let end: Date }
 
-    private(set) var patches = HillGarden.sample
-    /// How many areas have their colour. The rest are bare paper.
-    private(set) var areasReached = 1
+    private(set) var shown: HillProgress
     private(set) var reactions: [HillSpecies: [Reaction]] = [:]
-    /// When each patch last grew; drives the water drops and the new blooms' pop.
-    private(set) var grewAt: [HillSpecies: Date] = [:]
+    /// When each patch was last watered; drives the falling drops.
+    private(set) var wateredAt: [HillSpecies: Date] = [:]
     private(set) var away = false
     var clock: Clock = .auto
 
-    static let bloomsPerWin = 2
-    private static let sample = [HillPatch(species: .marigold, blooms: 9),
-                                 HillPatch(species: .tulip, blooms: 7),
-                                 HillPatch(species: .daisy, blooms: 11)]
-
-    func patch(_ s: HillSpecies) -> HillPatch { patches[s.number] }
-    func isReached(_ area: HillArea) -> Bool { area.rawValue < areasReached }
+    init(_ progress: HillProgress) { shown = progress }
 
     func isNight(at date: Date) -> Bool {
         switch clock {
@@ -66,13 +27,25 @@ final class HillGarden {
 
     // MARK: Things that happen
 
-    /// Stand-in for winning a puzzle played for this flower: it drinks, laughs and spreads.
-    func win(for s: HillSpecies, now: Date = .now) {
-        patches[s.number].blooms = min(patch(s).blooms + Self.bloomsPerWin, HillPatch.fullSize)
-        grewAt[s] = now
+    /// Show the hill as saved. Callers animate it, so new blooms pop and colour spreads.
+    func show(_ progress: HillProgress) { shown = progress }
+
+    /// A win for this flower: it drinks, laughs, and whoever watches it takes offence.
+    func celebrate(_ s: HillSpecies, now: Date = .now) {
+        wateredAt[s] = now
         react(s, [(.delighted, 0.5, 3.0)], now)
-        // The marigold notices when the tulip's patch gets bigger.
-        if s == .tulip { react(.marigold, [(.lookRight, 1.4, 1.6), (.sulking, 3.0, 1.8)], now) }
+        for r in shown.residents where r != s && r.rival == s && !r.isSunny {
+            react(r, [(Self.look(from: r, to: s), 1.4, 1.6), (.sulking, 3.0, 1.8)], now)
+        }
+    }
+
+    /// The daily waters the whole hill.
+    func waterEveryone(now: Date = .now) {
+        for s in shown.residents {
+            let wait = Double(s.number % 7) * 0.12
+            wateredAt[s] = now.addingTimeInterval(wait)
+            react(s, [(.delighted, 0.5 + wait, 2.6)], now)
+        }
     }
 
     func greet(_ s: HillSpecies, now: Date = .now) {
@@ -80,24 +53,19 @@ final class HillGarden {
         react(s, [(isNight(at: now) ? .content : .delighted, 0, 1.6)], now)
     }
 
-    func reachNextArea() { areasReached = min(areasReached + 1, HillArea.allCases.count) }
-
-    /// They doze while you're gone. On your return the daisy spots you first, then the others
+    /// They doze while you're gone. On your return a sunny one spots you first, then the others
     /// wake, act offended for a moment, and give in.
     func setAway(_ value: Bool, now: Date = .now) {
         away = value
         reactions = [:]
         guard !value else { return }
-        react(.daisy, [(.asleep, 0, 0.5), (.content, 0.5, 0.6), (.delighted, 1.1, 4.2)], now)
-        react(.marigold, [(.asleep, 0, 1.5), (.sulking, 1.5, 1.7), (.delighted, 3.2, 2.1)], now)
-        react(.tulip, [(.asleep, 0, 1.9), (.sulking, 1.9, 2.0), (.delighted, 3.9, 1.6)], now)
-    }
-
-    /// Back to the very beginning: three flowers alone on a pale hill.
-    func startOver() {
-        for i in patches.indices { patches[i].blooms = 0 }
-        areasReached = 1
-        reactions = [:]; grewAt = [:]; away = false; clock = .auto
+        let here = shown.residents
+        let greeter = here.first(where: \.isSunny) ?? here.first
+        for s in here {
+            if s == greeter { react(s, [(.asleep, 0, 0.5), (.content, 0.5, 0.6), (.delighted, 1.1, 5.0)], now); continue }
+            let wake = 1.4 + Double(s.number * 5 % 7) * 0.15
+            react(s, [(.asleep, 0, wake), (s.isSunny ? .content : .sulking, wake, 1.9), (.delighted, wake + 1.9, 2.0)], now)
+        }
     }
 
     private func react(_ s: HillSpecies, _ moods: [(HillMood, Double, Double)], _ now: Date) {
@@ -107,6 +75,10 @@ final class HillGarden {
     }
 
     // MARK: How a flower feels
+
+    private static func look(from a: HillSpecies, to b: HillSpecies) -> HillMood {
+        b.spot.x < a.spot.x ? .lookLeft : .lookRight
+    }
 
     /// A pure function of the garden and the time, so nothing needs its own timer.
     /// `catSide` is -1 / 1 when the cat is strolling past on that side, otherwise nil.
@@ -118,9 +90,14 @@ final class HillGarden {
         let t = date.timeIntervalSinceReferenceDate + Double(s.number) * 1.7
         let roll = Self.roll(s.number, Int(t / 3))
         switch s {
-        case .marigold: if roll < (patch(.tulip).blooms > patch(.marigold).blooms ? 7 : 4) { return .lookRight }
-        case .tulip:    if roll < 3 { return .lookLeft }
-        case .daisy:    if roll < 3 { return .delighted }
+        case .daisy, .buttercup, .apple: if roll < 3 { return .delighted }
+        case .poppy, .waterlily:         if roll < 4 { return .asleep }
+        case .forgetmenot:               if roll < 2 { return .lookLeft } else if roll < 4 { return .lookRight }
+        default:
+            if shown.isHere(s.rival) {
+                let jealous = shown.patch(s.rival).blooms > shown.patch(s).blooms
+                if roll < (jealous ? 5 : 2) { return Self.look(from: s, to: s.rival) }
+            }
         }
         // Blink.
         return t.truncatingRemainder(dividingBy: 4.3) < 0.17 ? .asleep : .content
@@ -150,5 +127,11 @@ struct HillCatRound {
         else if t < nap + walk      { x = (t - nap) / walk; walking = true; facingRight = true }
         else if t < 2 * nap + walk  { x = 1; walking = false; facingRight = false }
         else                        { x = 1 - (t - 2 * nap - walk) / walk; walking = true; facingRight = false }
+    }
+
+    /// A small secret: about one hour in six, the cat has borrowed the rowing boat.
+    static func isInBoat(_ date: Date) -> Bool {
+        let hour = Int(date.timeIntervalSinceReferenceDate / 3600)
+        return (hour &* 7 &+ hour / 24 &* 5) % 6 == 0
     }
 }

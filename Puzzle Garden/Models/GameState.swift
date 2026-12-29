@@ -35,9 +35,9 @@ final class GameSession {
     }
 
     /// Begin a fresh session, replacing (and stopping) any previous one.
-    func start(puzzle: Puzzle, isDaily: Bool) -> GameState {
+    func start(puzzle: Puzzle, isDaily: Bool, species: HillSpecies) -> GameState {
         game?.stopTimer()
-        let g = GameState(puzzle: puzzle)
+        let g = GameState(puzzle: puzzle, species: species)
         game = g
         self.isDaily = isDaily
         dailyDate = isDaily ? PlayerData.todayString() : nil
@@ -60,6 +60,8 @@ final class GameSession {
 @Observable
 final class GameState: Identifiable, Hashable {
     let puzzle: Puzzle
+    /// Who this puzzle is played for: the one flower on the board, and the patch a win grows.
+    let species: HillSpecies
     var cellStates: [[CellState]]
     var conflicts: Set<CellCoord> = []
     var isSolved = false
@@ -75,8 +77,9 @@ final class GameState: Identifiable, Hashable {
 
     private var timer: Timer?
 
-    init(puzzle: Puzzle) {
+    init(puzzle: Puzzle, species: HillSpecies = .marigold) {
         self.puzzle = puzzle
+        self.species = species
         cellStates = Array(
             repeating: Array(repeating: .empty, count: puzzle.size),
             count: puzzle.size

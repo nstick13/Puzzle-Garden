@@ -11,17 +11,17 @@ final class AppNavigation {
 
     var selectedTab: Int = Tab.home.rawValue
 
-    /// Area index the garden camera should fly to on its next appearance.
-    private(set) var pendingGardenFocus: Int?
+    /// Flower the garden should move in on at its next appearance.
+    private(set) var pendingGardenFocus: HillSpecies?
 
-    /// Jump to the Garden tab, optionally flying to a specific area.
-    func openGarden(focusingArea k: Int?) {
-        pendingGardenFocus = k
+    /// Jump to the Garden tab, moving in on a flower to watch it grow.
+    func openGarden(focusing s: HillSpecies) {
+        pendingGardenFocus = s
         selectedTab = Tab.garden.rawValue
     }
 
     /// One-shot read: the garden consumes the focus request when it acts on it.
-    func consumeGardenFocus() -> Int? {
+    func consumeGardenFocus() -> HillSpecies? {
         defer { pendingGardenFocus = nil }
         return pendingGardenFocus
     }

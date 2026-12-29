@@ -1,0 +1,115 @@
+import SwiftUI
+
+/// What you get when you tap a flower: who they are, how they're growing, and a puzzle for them.
+struct HillCard: View {
+    let species: HillSpecies
+    let hill: HillProgress
+    let dailySolved: Bool
+    let close: () -> Void
+
+    @AppStorage("freePlaySize") private var size: GridSize = .five
+    private var launcher: GameLauncher { .shared }
+    private var store: StoreManager { .shared }
+
+    var body: some View {
+        Group { if hill.isHere(species) { resident } else { sprout } }
+            .padding(18)
+            .paperCard(lift: 1.6)
+            .overlay(alignment: .topTrailing) {
+                Button(action: close) {
+                    Image(systemName: "xmark").font(.system(size: 14, weight: .heavy)).foregroundStyle(Paper.inkSoft)
+                        .frame(width: 44, height: 44).contentShape(Rectangle())
+                }
+                .accessibilityLabel("Close")
+            }
+    }
+
+    private var resident: some View {
+        let p = hill.patch(species)
+        return VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: 5) {
+                Text(species.name).font(Paper.title(.title2)).foregroundStyle(Paper.ink).accessibilityAddTraits(.isHeader)
+                Text(species.line).font(Paper.text(.body)).foregroundStyle(Paper.inkSoft)
+            }
+            .padding(.trailing, 36)
+            bloomRow(p)
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 10) { playButton; sizeMenu }
+                VStack(spacing: 10) { playButton; sizeMenu }
+            }
+            if !store.hasFullAccess, store.canStartFreePlay {
+                Text("\(store.freePlaysRemaining) free \(store.freePlaysRemaining == 1 ? "puzzle" : "puzzles") left")
+                    .font(Paper.text(.footnote)).foregroundStyle(Paper.inkSoft)
+                    .frame(maxWidth: .infinity)
+            }
+        }
+    }
+
+    private func bloomRow(_ p: HillProgress.Patch) -> some View {
+        HStack(spacing: 3) {
+            ForEach(0..<HillProgress.fullPatch, id: \.self) { i in
+                Circle()
+                    .fill(i < p.golden ? Paper.gold : i < p.blooms ? Paper.leaf : Paper.creamDeep)
+                    .overlay(Circle().stroke(Paper.shade.opacity(0.18), lineWidth: 1))
+                    .frame(maxWidth: 16)
+            }
+        }
+        .frame(height: 16)
+        .accessibilityElement()
+        .accessibilityLabel("\(p.blooms) of \(HillProgress.fullPatch) blooms" + (p.golden > 0 ? ", \(p.golden) golden" : ""))
+    }
+
+    private var playButton: some View {
+        Button { launcher.play(for: species, size: size) } label: {
+            if launcher.isGenerating { ProgressView().tint(Paper.cream) }
+            else if store.canStartFreePlay { Text("Play for \(species.name)") }
+            else { Label("Unlock Free Play", systemImage: "lock.open.fill") }
+        }
+        .buttonStyle(.paper())
+        .disabled(launcher.isGenerating)
+    }
+
+    private var sizeMenu: some View { PaperSizeMenu(size: $size) }
+
+    private var sprout: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: 5) {
+                Text("Someone new").font(Paper.title(.title2)).foregroundStyle(Paper.ink).accessibilityAddTraits(.isHeader)
+                Text(dailySolved ? "They'll be ready to meet you with tomorrow's puzzle." : "Solve today's puzzle to find out who.")
+                    .font(Paper.text(.body)).foregroundStyle(Paper.inkSoft)
+            }
+            .padding(.trailing, 36)
+            if !dailySolved {
+                Button { launcher.playDaily() } label: {
+                    if launcher.isGenerating { ProgressView().tint(Paper.cream) } else { Text("Play today's puzzle") }
+                }
+                .buttonStyle(.paper())
+                .disabled(launcher.isGenerating)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// Grid-size picker on a scrap of card.
+struct PaperSizeMenu: View {
+    @Binding var size: GridSize
+    var body: some View {
+        Menu {
+            Picker("Grid size", selection: $size) {
+                ForEach(GridSize.allCases, id: \.self) { Text($0.label).tag($0) }
+            }
+        } label: {
+            HStack(spacing: 5) {
+                Text(size.label)
+                Image(systemName: "chevron.up.chevron.down").font(.system(.caption2).weight(.heavy))
+            }
+            .font(Paper.label())
+            .foregroundStyle(Paper.ink)
+            .fixedSize()
+            .padding(.horizontal, 14).padding(.vertical, 15)
+            .paperCard(Paper.creamDeep, corner: 16, seed: 9, lift: 0.4)
+        }
+        .accessibilityLabel("Puzzle size, \(size.label)")
+    }
+}

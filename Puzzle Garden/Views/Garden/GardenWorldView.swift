@@ -142,7 +142,7 @@ private struct GardenWorldCanvas: View {
                 // Deep link from the win overlay's "See it in your garden":
                 // fly to the area the seed just landed in. Small delay so the
                 // tab switch settles and the flight reads as a moment.
-                if let k = AppNavigation.shared.consumeGardenFocus() {
+                if let k = AppNavigation.shared.consumeGardenFocus()?.area.rawValue {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
                         focus(k, screen: s)
                     }

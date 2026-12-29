@@ -28,9 +28,8 @@ struct HomeView: View {
     var storeManager: StoreManager
 
     @State private var selectedDifficulty: DifficultySelection = .fixed(.five)
-    @State private var activeGame: GameState?
-    @State private var isGenerating = false
-    @State private var showPaywall = false
+    private var launcher: GameLauncher { .shared }
+    private var isGenerating: Bool { launcher.isGenerating }
 
     /// In-progress game holder — backing out of a puzzle never discards it.
     private var session: GameSession { GameSession.shared }
@@ -70,7 +69,7 @@ struct HomeView: View {
 
                     // Resume an in-progress puzzle (survives leaving to the garden).
                     if let inProgress = session.resumable {
-                        Button { activeGame = inProgress } label: {
+                        Button { launcher.resume() } label: {
                             HStack {
                                 Label("Resume \(inProgress.puzzle.difficulty.label) puzzle",
                                       systemImage: "play.fill")
@@ -196,53 +195,20 @@ struct HomeView: View {
                         }
                         .disabled(isGenerating)
                         .padding(.horizontal, 32)
-                        .sheet(isPresented: $showPaywall) { PaywallView() }
                     }
 
                     Spacer()
                 }
-            }
-            .navigationDestination(item: $activeGame) { game in
-                GameView(game: game, isDaily: session.isDaily, playerData: playerData)
             }
         }
     }
 
     // MARK: - Actions
 
-    private func generateDaily() {
-        // Today's daily already underway? Resume the board instead of resetting it.
-        if let inProgress = session.resumable, session.isDaily {
-            activeGame = inProgress
-            return
-        }
-        generate(seed: DailyPuzzleManager.todaySeed(), difficulty: .five, isDaily: true)
-    }
+    private func generateDaily() { launcher.playDaily() }
 
     private func handleFreePlayTap() {
-        guard storeManager.canStartFreePlay else {
-            showPaywall = true
-            return
-        }
-        generateFreePlay()
-    }
-
-    private func generateFreePlay() {
-        let seed = UInt64(Date().timeIntervalSince1970 * 1000)
-        let difficulty = selectedDifficulty.resolveSize()
-        generate(seed: seed, difficulty: difficulty, isDaily: false)
-    }
-
-    private func generate(seed: UInt64, difficulty: GridSize, isDaily: Bool) {
-        isGenerating = true
-        Task.detached(priority: .userInitiated) {
-            let puzzle = PuzzleGenerator.generate(difficulty: difficulty, seed: seed)
-            await MainActor.run {
-                isGenerating = false
-                guard let puzzle else { return }
-                activeGame = session.start(puzzle: puzzle, isDaily: isDaily)
-            }
-        }
+        launcher.play(for: playerData.hill.neediest, size: selectedDifficulty.resolveSize())
     }
 
     private func timeLabel(_ seconds: Int) -> String {

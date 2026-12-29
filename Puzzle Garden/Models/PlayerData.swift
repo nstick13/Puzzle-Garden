@@ -82,6 +82,9 @@ private struct PlayerDataStore: Codable {
     /// can; it stays full until spent on one plant, one step, once per calendar day.
     var waterCanReady: Bool = false
     var lastWateredDate: String?
+    /// v3 source of truth: the paper hill. Absent in older saves, which move in on first launch;
+    /// everything above stays in the file untouched.
+    var hill: HillProgress?
 
     init() {}
 
@@ -89,7 +92,7 @@ private struct PlayerDataStore: Codable {
         case schemaVersion, stats, garden, collections, dailyHistory
         case lastPlayedDate, lastGrowthDate, lastTendedDate, celebratedSetIDs
         case decorItems, wateringDate, winsToday, meterFill, meterGoal, rareGuaranteed
-        case waterCanReady, lastWateredDate
+        case waterCanReady, lastWateredDate, hill
     }
 
     /// Tolerant decode: missing keys fall back to defaults so v1 save files (which lack the
@@ -113,6 +116,7 @@ private struct PlayerDataStore: Codable {
         rareGuaranteed = try c.decodeIfPresent(Bool.self, forKey: .rareGuaranteed) ?? false
         waterCanReady  = try c.decodeIfPresent(Bool.self, forKey: .waterCanReady) ?? false
         lastWateredDate = try c.decodeIfPresent(String.self, forKey: .lastWateredDate)
+        hill = try c.decodeIfPresent(HillProgress.self, forKey: .hill)
     }
 }
 
@@ -183,6 +187,11 @@ final class PlayerData {
     private(set) var waterCanReady: Bool
     private var lastWateredDate: String?
 
+    /// v3: what has grown on the paper hill.
+    private(set) var hill: HillProgress
+    /// What the most recent win did for the hill. Session-only; read by the win screen.
+    private(set) var lastOutcome: HillProgress.Outcome?
+
     var lastAwardedPlant: Plant?
     /// True when the most recent solve beat an existing best time for its size.
     /// Session-only (not persisted); read by the win overlay.
@@ -220,6 +229,8 @@ final class PlayerData {
         rareGuaranteed = store.rareGuaranteed
         waterCanReady = store.waterCanReady
         lastWateredDate = store.lastWateredDate
+        let sets = store.collections[GardenPackage.packageID] ?? []
+        hill = store.hill ?? HillProgress(moving: sets, areasUnlocked: Self.areasUnlocked(bedCount: sets.count))
 
         // Advance growth for any day(s) that passed while the app was closed.
         advanceGrowthIfNeeded()
@@ -262,11 +273,17 @@ final class PlayerData {
     // MARK: - Record a solve
 
     func recordSolve(difficulty: GridSize, solveTime: TimeInterval, isDaily: Bool,
-                     flawless: Bool = false, thorns: Bool = false) {
+                     species: HillSpecies, flawless: Bool = false, thorns: Bool = false) {
         let today = Self.todayString()
 
         if isDaily {
-            guard dailyHistory[today] == nil else { return }
+            // Replaying today's puzzle is fine, but it earns nothing twice.
+            guard dailyHistory[today] == nil else {
+                lastOutcome = nil
+                lastSolveWasPersonalBest = false
+                lastSolveWasFlawless = false
+                return
+            }
             dailyHistory[today] = DailyResult(
                 date: today, gridSize: difficulty, solveTime: solveTime, completed: true
             )
@@ -292,17 +309,7 @@ final class PlayerData {
             stats.bestTimes[difficulty] = solveTime
         }
 
-        // A PB guarantees the golden seed in the next offer — even if this win's
-        // meter isn't full yet, the guarantee waits for the offer it applies to.
-        if lastSolveWasPersonalBest { rareGuaranteed = true }
-
-        // Watering-can pacing: first win of the day is an instant seed choice; further
-        // wins fill the meter. Play is never limited — only the reward cadence is paced.
-        if advanceWateringCan(today: today) {
-            pendingSeedOffer = makeSeedOffer(difficulty: difficulty, isDaily: isDaily)
-        } else {
-            pendingSeedOffer = nil
-        }
+        lastOutcome = hill.win(for: species, personalBest: lastSolveWasPersonalBest)
 
         // Any solve tends the garden — clears a wilt lapse.
         lastTendedDate = today
@@ -625,6 +632,11 @@ final class PlayerData {
         return start < end ? Array(gardenSets[start..<end]) : []
     }
 
+    private static func areasUnlocked(bedCount: Int) -> Int {
+        let pkg = GardenPackage.shared
+        return pkg.areas.indices.filter { $0 == 0 || pkg.areaStartIndex($0) <= bedCount }.count
+    }
+
     /// An area is reachable once the beds before it have begun filling.
     func isAreaUnlocked(_ k: Int) -> Bool {
         GardenPackage.shared.areaStartIndex(k) <= gardenSets.count
@@ -787,6 +799,7 @@ final class PlayerData {
         store.rareGuaranteed = rareGuaranteed
         store.waterCanReady = waterCanReady
         store.lastWateredDate = lastWateredDate
+        store.hill = hill
         guard let data = try? JSONEncoder().encode(store) else { return }
         try? data.write(to: Self.fileURL(), options: .atomic)
     }

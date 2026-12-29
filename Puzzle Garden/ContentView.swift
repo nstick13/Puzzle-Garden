@@ -8,19 +8,7 @@ struct ContentView: View {
     @State private var showLaunch = true
     @Bindable private var navigation = AppNavigation.shared
 
-    #if DEBUG
-    /// v3 prototype switch (Settings → Prototype). Release builds always show the real garden.
-    @AppStorage("showHillsidePrototype") private var showHillside = true
-    #endif
-
-    @ViewBuilder
-    private var gardenTab: some View {
-        #if DEBUG
-        if showHillside { HillsideView() } else { GardenView(playerData: playerData) }
-        #else
-        GardenView(playerData: playerData)
-        #endif
-    }
+    @Bindable private var launcher = GameLauncher.shared
 
     var body: some View {
         ZStack {
@@ -31,7 +19,7 @@ struct ContentView: View {
                     }
                     .tag(AppNavigation.Tab.home.rawValue)
 
-                gardenTab
+                HillsideView(playerData: playerData)
                     .tabItem {
                         Label("Garden", systemImage: "tree.fill")
                     }
@@ -51,7 +39,7 @@ struct ContentView: View {
                 }
                 .tag(AppNavigation.Tab.settings.rawValue)
             }
-            .tint(Color(red: 0.25, green: 0.50, blue: 0.28))
+            .tint(Paper.leafDeep)
 
             if showLaunch {
                 LaunchScreenView()
@@ -66,6 +54,10 @@ struct ContentView: View {
                 }
             }
         }
+        .fullScreenCover(item: $launcher.current) { game in
+            GameView(game: game, isDaily: GameSession.shared.isDaily, playerData: playerData)
+        }
+        .sheet(isPresented: $launcher.showPaywall) { PaywallView() }
         .fullScreenCover(isPresented: Binding(
             get: { !hasSeenOnboarding },
             set: { _ in }

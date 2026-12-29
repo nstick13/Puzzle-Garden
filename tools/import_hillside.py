@@ -8,9 +8,11 @@ import json, math, random
 from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
+from scipy import ndimage
 
 ROOT = Path(__file__).resolve().parent.parent
 SRC = ROOT / "art-staging/v3-hillside/sheets"
+HEADS, PARTS = SRC.parent / "heads", SRC.parent / "parts"
 DST = ROOT / "Puzzle Garden/Assets.xcassets/Hillside"
 MOODS = ["content", "delighted", "look_left", "look_right", "sulking", "asleep"]
 
@@ -21,8 +23,8 @@ def save(im, name):
                                                   "info": {"author": "xcode", "version": 1}}, indent=2))
     print(f"{name:28}{im.size}")
 
-def load(name):
-    a = np.array(Image.open(SRC / f"{name}.webp").convert("RGBA"))
+def load(name, folder=None):
+    a = np.array(Image.open((folder or SRC) / f"{name}.webp").convert("RGBA"))
     a[a[..., 3] < 8] = 0
     return Image.fromarray(a)
 
@@ -39,10 +41,26 @@ def whiten(im):
     a[..., :3] = rgb * (1 - k) + white * k
     return Image.fromarray(a.astype("uint8"))
 
+def apart(sheet):
+    """Every separate piece on a sheet, whatever cell it strays into, in reading order (3x2)."""
+    mask = np.array(sheet)[..., 3] > 60
+    labels, n = ndimage.label(mask); found = []
+    for i, box in enumerate(ndimage.find_objects(labels), 1):
+        if (labels[box] == i).sum() < 1500: continue
+        y, x = box; a = np.array(sheet.crop((x.start - 3, y.start - 3, x.stop + 3, y.stop + 3)))
+        keep = np.pad(labels[box] == i, 3); a[~ndimage.binary_dilation(keep, iterations=3)] = 0
+        found.append(((y.start + y.stop) // 2 // 490, (x.start + x.stop) // 2, Image.fromarray(a)))
+    found.sort(key=lambda f: f[:2]); assert len(found) == 6, len(found)
+    return [f[2].crop(f[2].getchannel("A").point(lambda v: 255 * (v > 60)).getbbox()) for f in found]
+
 def heads():
-    for s in ("marigold", "tulip", "daisy"):
-        sheet = load(s)
-        cells = [cut(sheet, (c * 512, r * 512, (c + 1) * 512, (r + 1) * 512)) for r in range(2) for c in range(3)]
+    old = ("marigold", "tulip", "daisy")
+    for s in old + tuple(sorted(p.stem for p in HEADS.glob("*.webp"))):
+        if s in old:
+            sheet = load(s)
+            cells = [cut(sheet, (c * 512, r * 512, (c + 1) * 512, (r + 1) * 512)) for r in range(2) for c in range(3)]
+        else:
+            cells = apart(load(s, HEADS))
         w = round(sum(c.width for c in cells) / 6); h = round(sum(c.height for c in cells) / 6)
         print(s, "cell sizes", [c.size for c in cells])
         k = 340 / max(w, h)
@@ -58,6 +76,35 @@ def pieces():
                             ("cat_walk", (890, 535, 1536, 1024), 360)]:
         c = cut(p, box); k = size / max(c.size)
         save(c.resize((round(c.width * k), round(c.height * k)), Image.LANCZOS), f"hill_{name}")
+
+def parts():
+    """Stems (top row) and faceless small plants (bottom row), three species to a sheet."""
+    for f in sorted(PARTS.glob("*.webp")):
+        a, b, c = f.stem.split("-"); p = apart(load(f.stem, PARTS))
+        names = [f"stem_{a}", f"stem_{b}", "snail", f"mini_{a}", f"mini_{b}", "cat_boat"] if c == "extras" else \
+                [f"stem_{a}", f"stem_{b}", f"stem_{c}", f"mini_{a}", f"mini_{b}", f"mini_{c}"]
+        for name, im in zip(names, p):
+            k = min(1, (330 if name.startswith("stem") else 280) / max(im.size))
+            save(im.resize((round(im.width * k), round(im.height * k)), Image.LANCZOS), f"hill_{name}")
+
+def golden():
+    """A gold-paper copy of every small plant: petals and fruit turn gold, greenery stays green."""
+    for f in sorted(DST.glob("hill_mini_*.imageset/*.png")):
+        if f.stem.endswith("_gold"): continue
+        a = np.array(Image.open(f).convert("RGBA")).astype(float); rgb = a[..., :3]
+        hsv = np.array(Image.fromarray(rgb.astype("uint8")).convert("HSV")).astype(float)
+        hue, sat = hsv[..., 0] * 360 / 255, hsv[..., 1] / 255
+        yellow = f.stem.endswith("buttercup")   # its petals sit next to its leaves in hue
+        green = (hue > (54 if yellow else 46 if f.stem.endswith("pear") else 40)) & (hue < 190) & (sat > .12)
+        if f.stem.endswith("pear"): green &= rgb.max(-1) < 178
+        wood = (hue < 40) & (sat > .25) & (rgb.max(-1) < 135) & (np.arange(len(a))[:, None] > len(a) * .62)
+        k = ndimage.gaussian_filter((~(green | wood)).astype(float), .8)[..., None]
+        lum = rgb @ np.array([.3, .59, .11]); on = (k[..., 0] > .5) & (a[..., 3] > 200)
+        v = np.clip((lum - np.percentile(lum[on], 3)) / (np.ptp(np.percentile(lum[on], [3, 97])) + 1), 0, 1)
+        stops = np.array([[150, 92, 14], [236, 172, 40], [255, 226, 128]], float)
+        gold = np.stack([np.interp(v, [0, .5, 1], stops[:, c]) for c in range(3)], -1)
+        a[..., :3] = rgb * (1 - k) + gold * k
+        save(Image.fromarray(a.astype("uint8")), f"{f.stem}_gold")
 
 def paper():
     """Tileable neutral-grey fibre; laid over flat colour with a soft-light blend."""
@@ -87,4 +134,4 @@ def leaves():
 
 DST.mkdir(parents=True, exist_ok=True)
 (DST / "Contents.json").write_text(json.dumps({"info": {"author": "xcode", "version": 1}}, indent=2))
-heads(); pieces(); paper(); leaves()
+heads(); pieces(); parts(); golden(); paper(); leaves()

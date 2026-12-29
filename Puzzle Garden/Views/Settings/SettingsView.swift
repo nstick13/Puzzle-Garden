@@ -6,10 +6,6 @@ struct SettingsView: View {
     @AppStorage("hapticsEnabled") private var hapticsEnabled = true
     @AppStorage("hardMode") private var hardMode = false
 
-    #if DEBUG
-    @AppStorage("showHillsidePrototype") private var showHillside = true
-    #endif
-
     private let store = StoreManager.shared
     @State private var showRedeemSheet = false
 
@@ -21,20 +17,6 @@ struct SettingsView: View {
             bg.ignoresSafeArea()
 
             List {
-                #if DEBUG
-                Section {
-                    Toggle("New hillside garden", isOn: $showHillside)
-                        .tint(warmGreen)
-                } header: {
-                    Text("Prototype")
-                        .font(.system(.footnote, design: .rounded))
-                } footer: {
-                    Text("Uses sample flowers. Turn off to see your real garden.")
-                        .font(.system(.caption, design: .rounded))
-                }
-                .listRowBackground(Color(red: 0.98, green: 0.97, blue: 0.95))
-                #endif
-
                 Section {
                     Toggle(isOn: $soundEnabled) {
                         Label("Sound", systemImage: "speaker.wave.2.fill")
