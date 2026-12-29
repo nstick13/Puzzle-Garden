@@ -18,29 +18,6 @@ let regionColors: [Color] = [
 
 let regionColorNames = ["leaf green", "wheat", "lavender", "coral", "sky", "lime", "bark", "pond green", "periwinkle", "blush"]
 
-/// The player's "winning plant" — what gets placed on solution cells. Defaults to
-/// the classic leaf; any Herbarium-discovered species can be chosen instead.
-/// Stored in `@AppStorage("winningMarker")` as "emoji:🌿" or "asset:<speciesBase>".
-enum PuzzleMarker: Equatable {
-    case emoji(String)
-    case art(String)   // painted species base; renders "<base>_complete"
-
-    static let defaultRaw = "emoji:🌿"
-
-    static func parse(_ raw: String) -> PuzzleMarker {
-        if raw.hasPrefix("asset:") { return .art(String(raw.dropFirst(6))) }
-        if raw.hasPrefix("emoji:") { return .emoji(String(raw.dropFirst(6))) }
-        return .emoji("🌿")
-    }
-
-    var rawValue: String {
-        switch self {
-        case .emoji(let e): return "emoji:\(e)"
-        case .art(let a):   return "asset:\(a)"
-        }
-    }
-}
-
 struct CellView: View {
     let state: CellState
     let regionID: Int

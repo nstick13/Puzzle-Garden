@@ -53,6 +53,8 @@ struct HomeResumeCard: View {
     let game: GameState
     let isDaily: Bool
     let loud: Bool
+    /// There's only one cat, so with two paused it picks the daily.
+    private var napping: Bool { isDaily || GameSession.shared.pausedDaily == nil }
     private var time: String { String(format: "%d:%02d", game.elapsedSeconds / 60, game.elapsedSeconds % 60) }
 
     var body: some View {
@@ -69,15 +71,15 @@ struct HomeResumeCard: View {
                 }
                 .fixedSize(horizontal: false, vertical: true)
             }
-            Button("Resume") { GameLauncher.shared.resume() }
+            Button("Resume") { GameLauncher.shared.resume(daily: isDaily) }
                 .buttonStyle(.paper(loud ? .primary : .secondary, seed: 14))
                 .accessibilityLabel("Resume \(isDaily ? "today's" : game.species.name + "'s") puzzle")
         }
         .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)
         .paperCard(seed: 6, lift: 1.4)
-        .overlay(alignment: .topTrailing) { cat }
-        .padding(.top, 34)
+        .overlay(alignment: .topTrailing) { if napping { cat } }
+        .padding(.top, napping ? 34 : 0)
     }
 
     /// The cat naps on the paused puzzle until you come back.

@@ -28,7 +28,7 @@ final class GameLauncher {
         generate(seed: UInt64(Date().timeIntervalSince1970 * 1000), size: size, isDaily: false, species: species)
     }
 
-    func resume() { current = session.resume(daily: session.resumableIsDaily) }
+    func resume(daily: Bool) { current = session.resume(daily: daily) }
 
     private func generate(seed: UInt64, size: GridSize, isDaily: Bool, species: HillSpecies) {
         guard !isGenerating else { return }

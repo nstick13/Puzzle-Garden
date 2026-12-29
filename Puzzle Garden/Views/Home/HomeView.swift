@@ -57,15 +57,13 @@ struct HomeView: View {
     /// Only one button is ever the loud one: the daily, then whatever is left to do.
     private var cards: some View {
         let solved = playerData.isDailySolved()
-        let paused = session.resumable
-        let pausedDaily = session.resumableIsDaily
+        let daily = session.pausedDaily, free = session.pausedFree
         return VStack(spacing: 16) {
             // A half-done daily is resumed, not offered twice.
-            if !pausedDaily { HomeDailyCard(playerData: playerData, solved: solved) }
-            if let paused {
-                HomeResumeCard(game: paused, isDaily: pausedDaily, loud: solved || pausedDaily)
-            }
-            HomeFreePlayCard(species: playerData.hill.neediest, store: storeManager, loud: solved && paused == nil)
+            if let daily { HomeResumeCard(game: daily, isDaily: true, loud: true) }
+            else { HomeDailyCard(playerData: playerData, solved: solved) }
+            if let free { HomeResumeCard(game: free, isDaily: false, loud: solved && daily == nil) }
+            HomeFreePlayCard(species: playerData.hill.neediest, store: storeManager, loud: solved && daily == nil && free == nil)
         }
     }
 }

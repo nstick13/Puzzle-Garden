@@ -175,6 +175,7 @@ struct PaperTitle: View {
             .multilineTextAlignment(.center)
             .shadow(color: .white.opacity(0.5), radius: 0, x: -0.6, y: -0.8)
             .shadow(color: Paper.shade.opacity(0.35), radius: 1.5, x: 1.8, y: 2.4)
+            .accessibilityLabel(text.replacingOccurrences(of: "\n", with: " "))
             .accessibilityAddTraits(.isHeader)
     }
 }

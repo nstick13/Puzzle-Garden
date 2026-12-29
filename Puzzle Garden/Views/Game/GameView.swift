@@ -65,7 +65,7 @@ struct GameView: View {
         .animation(.spring(response: 0.5, dampingFraction: 0.82), value: showWinCard)
         .sheet(isPresented: $showShare) {
             if let img = shareImage {
-                ShareSheet(items: [img, "Play Puzzle Garden 🌿", AppLinks.appStore])
+                ShareSheet(items: [img, "Play Puzzle Garden", AppLinks.appStore])
             }
         }
         .sheet(isPresented: $showPaywall) { PaywallView() }
@@ -76,7 +76,7 @@ struct GameView: View {
         .onDisappear { game.stopTimer() }
         .task(id: game.showWin) {
             guard game.showWin else { return }
-            shareImage = ShareCardView(puzzle: game.puzzle, elapsedSeconds: game.elapsedSeconds, isDaily: isDaily).rendered()
+            shareImage = ShareCardView(puzzle: game.puzzle, elapsedSeconds: game.elapsedSeconds, isDaily: isDaily, species: game.species).rendered()
             try? await Task.sleep(for: .seconds(showWinCard ? 0 : 1.5))
             guard !Task.isCancelled else { return }
             showWinCard = true

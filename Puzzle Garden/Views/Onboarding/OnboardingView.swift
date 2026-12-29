@@ -11,19 +11,23 @@ struct OnboardingView: View {
     private var isLast: Bool { page == pageCount - 1 }
 
     var body: some View {
-        ZStack {
-            PaperWall()
-            VStack(spacing: 0) {
-                skip
-                TabView(selection: $page) {
-                    FeudPage().tag(0)
-                    DeductionPage(isShowing: page == 1).tag(1)
-                    ControlsPage(isShowing: page == 2).tag(2)
-                    HillPage(isShowing: page == 3).tag(3)
-                }
-                .tabViewStyle(.page(indexDisplayMode: .never))
-                footer
+        GeometryReader { g in
+            pages.environment(\.isShortScreen, g.size.height < 700)
+        }
+        .background { PaperWall() }
+    }
+
+    private var pages: some View {
+        VStack(spacing: 0) {
+            skip
+            TabView(selection: $page) {
+                FeudPage().tag(0)
+                DeductionPage(isShowing: page == 1).tag(1)
+                ControlsPage(isShowing: page == 2).tag(2)
+                HillPage(isShowing: page == 3).tag(3)
             }
+            .tabViewStyle(.page(indexDisplayMode: .never))
+            footer
         }
     }
 
@@ -78,23 +82,29 @@ struct OnboardingView: View {
 
 // MARK: - Page layout
 
+extension EnvironmentValues {
+    /// A phone like the SE, where the pictures shrink so that the words fit under them.
+    @Entry fileprivate var isShortScreen = false
+}
+
 /// A heading, a picture and some words. Scrolls when large text makes it taller than the screen.
 private struct StoryPage<Content: View>: View {
     let title: String
     @ViewBuilder let content: Content
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.isShortScreen) private var isShort
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 16) {
+            VStack(spacing: isShort ? 12 : 16) {
                 // The set line breaks only suit ordinary text sizes.
-                PaperTitle(typeSize.isAccessibilitySize ? title.replacing("\n", with: " ") : title, style: .title)
+                PaperTitle(typeSize.isAccessibilitySize ? title.replacing("\n", with: " ") : title, style: isShort ? .title2 : .title)
                     .fixedSize(horizontal: false, vertical: true)
                 content
             }
             .padding(.horizontal, 24)
             .padding(.top, 4)
-            .padding(.bottom, 16)
+            .padding(.bottom, isShort ? 8 : 16)
             .frame(maxWidth: 520)
             .frame(maxWidth: .infinity)
         }
@@ -155,17 +165,19 @@ private struct StoryActor: View {
 // MARK: - Page 1: the feud
 
 private struct FeudPage: View {
+    @Environment(\.isShortScreen) private var isShort
+    private var scale: CGFloat { isShort ? 0.25 : 0.34 }
     var body: some View {
         StoryPage(title: "These flowers can't\nstand each other") {
             VStack(spacing: -5) {
                 HStack(alignment: .bottom, spacing: 0) {
-                    StoryActor(species: .marigold, mood: .lookRight)
-                    StoryActor(species: .tulip, mood: .lookLeft)
-                    StoryActor(species: .daisy, mood: .delighted)
+                    StoryActor(species: .marigold, mood: .lookRight, scale: scale)
+                    StoryActor(species: .tulip, mood: .lookLeft, scale: scale)
+                    StoryActor(species: .daisy, mood: .delighted, scale: scale)
                 }
                 .zIndex(1)
                 LessonBoard(flowers: Set(Lesson.solution), wrong: Lesson.tooClose)
-                    .frame(maxWidth: 208)
+                    .frame(maxWidth: isShort ? 160 : 208)
                     .accessibilityElement()
                     .accessibilityLabel("A finished board. Four flowers, each with its own row, column and color. A fifth square is crossed out in red because it touches two of them.")
             }
@@ -185,6 +197,7 @@ private struct FeudPage: View {
 private struct DeductionPage: View {
     let isShowing: Bool
 
+    @Environment(\.isShortScreen) private var isShort
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var flowers: Set<Lesson.Cell> = []
     @State private var ruledOut: Set<Lesson.Cell> = []
@@ -197,10 +210,10 @@ private struct DeductionPage: View {
     var body: some View {
         StoryPage(title: "You never\nhave to guess") {
             VStack(spacing: -5) {
-                StoryActor(species: .cornflower, mood: flowers.count == 4 ? .delighted : .content, scale: 0.34)
+                StoryActor(species: .cornflower, mood: flowers.count == 4 ? .delighted : .content, scale: isShort ? 0.25 : 0.34)
                     .zIndex(1)
                 LessonBoard(flowers: flowers, marks: ruledOut, forced: forced, planted: planted)
-                    .frame(maxWidth: 290)
+                    .frame(maxWidth: isShort ? 220 : 290)
             }
             .accessibilityElement()
             .accessibilityLabel("A worked example. One flower rules out its row, its column and every square it would touch. That leaves a single square for the next flower, and so on until the board is solved.")
@@ -387,6 +400,7 @@ private struct HillPage: View {
     let isShowing: Bool
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.isShortScreen) private var isShort
     @State private var blooms = 0
     @State private var happy = false
 
@@ -408,8 +422,26 @@ private struct HillPage: View {
 
     /// The lowest slope of the real hill, with Marigold on it.
     private var scene: some View {
+        let scale: CGFloat = isShort ? 0.66 : 1
+        return Color.clear
+            .frame(maxWidth: isShort ? 215 : .infinity).frame(height: 250 * scale)
+            .overlay {
+                GeometryReader { g in
+                    picture
+                        .frame(width: g.size.width / scale, height: 250)
+                        .scaleEffect(scale, anchor: .topLeading)
+                }
+            }
+            .background(Paper.wall.overlay(PaperFibre()))
+            .clipShape(CutCard(corner: 14, seed: 6))
+            .padding(9)
+            .paperCard(corner: 20, seed: 7, lift: 1.4)
+            .accessibilityElement()
+            .accessibilityLabel("Marigold on a paper hill, with a few new blooms and a sprout nearby")
+    }
+
+    private var picture: some View {
         Color.clear
-            .frame(height: 250)
             .overlay(alignment: .bottom) {
                 Image("hill_land_flowerbeds").resizable().scaledToFill()
                     .frame(width: 620, height: 368)
@@ -431,12 +463,6 @@ private struct HillPage: View {
                     .shadow(color: Paper.shade.opacity(0.3), radius: 2, x: 3, y: 3)
                     .padding(.trailing, 28).padding(.bottom, 128)
             }
-            .background(Paper.wall.overlay(PaperFibre()))
-            .clipShape(CutCard(corner: 14, seed: 6))
-            .padding(9)
-            .paperCard(corner: 20, seed: 7, lift: 1.4)
-            .accessibilityElement()
-            .accessibilityLabel("Marigold on a paper hill, with a few new blooms and a sprout nearby")
     }
 
     /// Two wins' worth, two blooms at a time.
