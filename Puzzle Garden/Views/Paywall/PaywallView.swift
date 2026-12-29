@@ -3,110 +3,33 @@ import StoreKit
 
 struct PaywallView: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private let store = StoreManager.shared
     @State private var isRestoring = false
     @State private var showRedeemSheet = false
+    @ScaledMetric private var iconWidth: CGFloat = 28
 
     var body: some View {
         ZStack {
-            Color(red: 0.97, green: 0.95, blue: 0.90).ignoresSafeArea()
-
-            VStack(spacing: 0) {
-                // Header
-                VStack(spacing: 10) {
-                    Text("🌿")
-                        .font(.system(size: 56))
-                        .padding(.top, 40)
-
-                    Text("Unlock Full Access")
-                        .font(.system(.title2, design: .rounded).bold())
-                        .foregroundStyle(Color(red: 0.20, green: 0.38, blue: 0.22))
-
-                    Text("One-time purchase. No subscriptions, ever.")
-                        .font(.system(.subheadline, design: .rounded))
-                        .foregroundStyle(Color(red: 0.45, green: 0.35, blue: 0.25))
-                        .multilineTextAlignment(.center)
-                }
-                .padding(.horizontal, 32)
-
-                // Feature list
-                VStack(alignment: .leading, spacing: 14) {
-                    featureRow("leaf.fill",       "Unlimited Free Play",     "All grid sizes, anytime")
-                    featureRow("sun.max.fill",    "Daily Puzzle",            "Always free — forever")
-                    featureRow("chart.bar.fill",  "Stats & Streaks",         "Track your progress")
-                    featureRow("square.grid.2x2", "Growing Garden",          "Earn plants with every solve")
-                }
-                .padding(24)
-                .background(
-                    RoundedRectangle(cornerRadius: 16)
-                        .fill(Color(red: 0.92, green: 0.88, blue: 0.82))
-                )
-                .padding(.horizontal, 24)
-                .padding(.top, 28)
-
-                Spacer()
-
-                // Error / loading state
-                if store.product == nil && store.errorMessage == nil {
-                    Text("Loading product…")
-                        .font(.system(.caption, design: .rounded))
-                        .foregroundStyle(Color(red: 0.45, green: 0.35, blue: 0.25))
-                } else if let error = store.errorMessage {
-                    Text(error)
-                        .font(.system(.caption, design: .rounded))
-                        .foregroundStyle(.red)
-                        .multilineTextAlignment(.center)
-                        .padding(.horizontal, 32)
-                }
-
-                // CTA
-                VStack(spacing: 12) {
-                    Button(action: { Task { await store.purchase() } }) {
-                        Group {
-                            if store.isLoading {
-                                ProgressView().tint(.white)
-                            } else {
-                                Text(priceLabel)
-                                    .font(.system(.headline, design: .rounded).bold())
-                            }
-                        }
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 16)
-                        .background(Color(red: 0.25, green: 0.50, blue: 0.28))
-                        .foregroundStyle(.white)
-                        .clipShape(RoundedRectangle(cornerRadius: 14))
+            PaperWall()
+            // Scrolls when large text makes the content taller than the sheet.
+            ScrollView {
+                VStack(spacing: -14) {
+                    portrait
+                    VStack(spacing: 18) {
+                        heading
+                        benefits
+                        dailyNote
+                        purchase
                     }
-                    .disabled(store.isLoading)
-
-                    Button(action: {
-                        isRestoring = true
-                        Task {
-                            await store.restore()
-                            isRestoring = false
-                            if store.hasFullAccess { dismiss() }
-                        }
-                    }) {
-                        Group {
-                            if isRestoring {
-                                ProgressView()
-                            } else {
-                                Text("Restore Purchase")
-                                    .font(.system(.subheadline, design: .rounded))
-                                    .foregroundStyle(Color(red: 0.45, green: 0.35, blue: 0.25))
-                            }
-                        }
-                    }
-                    .disabled(isRestoring)
-
-                    Button(action: { showRedeemSheet = true }) {
-                        Text("Redeem Code")
-                            .font(.system(.subheadline, design: .rounded))
-                            .foregroundStyle(Color(red: 0.45, green: 0.35, blue: 0.25))
-                    }
+                    .padding(20)
+                    .paperCard(lift: 1.5)
                 }
-                .padding(.horizontal, 32)
-                .padding(.bottom, 36)
+                .padding(.horizontal, 22).padding(.top, 20).padding(.bottom, 24)
+                .frame(maxWidth: 520)
+                .frame(maxWidth: .infinity)
             }
+            .scrollBounceBehavior(.basedOnSize)
         }
         .task {
             // Retry the product load when the paywall opens, in case the launch fetch
@@ -122,39 +45,123 @@ struct PaywallView: View {
             Task { await store.refreshEntitlements() }
         }
         .overlay(alignment: .topTrailing) {
-            Button { dismiss() } label: {
-                Image(systemName: "xmark.circle.fill")
-                    .font(.system(size: 28))
-                    .foregroundStyle(Color(red: 0.55, green: 0.45, blue: 0.35).opacity(0.6))
-            }
-            .padding()
+            Button { dismiss() } label: { PaperIcon(systemName: "xmark") }
+                .accessibilityLabel("Close")
+                .padding(16)
         }
     }
 
-    // MARK: - Helpers
+    // MARK: - Pieces
 
-    private func featureRow(_ icon: String, _ title: String, _ subtitle: String) -> some View {
-        HStack(spacing: 14) {
+    /// Marigold with a full patch: what playing for a flower gets you.
+    private var portrait: some View {
+        TimelineView(HillClock.schedule(reduceMotion: reduceMotion)) { ctx in
+            HillCharacter(species: .marigold, mood: .delighted, t: ctx.date.timeIntervalSinceReferenceDate, reduceMotion: reduceMotion)
+        }
+        .background(alignment: .bottom) { HillBlooms(species: .marigold, blooms: 8, golden: 1) }
+        .frame(width: 560, height: 380, alignment: .bottom)
+        .shadow(color: Paper.shade.opacity(0.28), radius: 6, x: 8, y: 6)
+        .scaleEffect(0.52)
+        .frame(width: 291, height: 198)
+        .accessibilityHidden(true)
+    }
+
+    private var heading: some View {
+        VStack(spacing: 6) {
+            Text("Play as much as you like")
+                .font(Paper.title(.title2)).foregroundStyle(Paper.leafDeep)
+                .accessibilityAddTraits(.isHeader)
+            Text("One-time purchase. No subscriptions, ever.")
+                .font(Paper.text()).foregroundStyle(Paper.inkSoft)
+        }
+        .multilineTextAlignment(.center)
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private var benefits: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            benefit("infinity", "Unlimited Free Play", "As many puzzles as you want, whenever you want.")
+            benefit("leaf.fill", "Any flower in your garden", "Pick who you're playing for and watch them spread.")
+            benefit("square.grid.3x3.fill", "Every grid size", "From a quick \(GridSize.allCases.first!.label) up to \(GridSize.allCases.last!.label).")
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func benefit(_ icon: String, _ title: String, _ detail: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
             Image(systemName: icon)
-                .font(.system(.body))
-                .foregroundStyle(Color(red: 0.25, green: 0.50, blue: 0.28))
-                .frame(width: 24)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title)
-                    .font(.system(.subheadline, design: .rounded).bold())
-                    .foregroundStyle(Color(red: 0.20, green: 0.20, blue: 0.18))
-                Text(subtitle)
-                    .font(.system(.caption, design: .rounded))
-                    .foregroundStyle(Color(red: 0.45, green: 0.35, blue: 0.25))
+                .font(Paper.label(.body)).foregroundStyle(Paper.leafDeep)
+                .frame(width: iconWidth)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title).font(Paper.label(.body)).foregroundStyle(Paper.ink)
+                Text(detail).font(Paper.text(.footnote)).foregroundStyle(Paper.inkSoft)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    /// Nobody should buy this thinking the garden needs it.
+    private var dailyNote: some View {
+        Text("The daily puzzle is free forever, and it can grow your whole hill on its own.")
+            .font(Paper.text(.footnote)).foregroundStyle(Paper.ink)
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity)
+            .padding(.horizontal, 14).padding(.vertical, 10)
+            .paperCard(Paper.creamDeep, corner: 12, seed: 6, lift: 0)
+    }
+
+    private var purchase: some View {
+        VStack(spacing: 12) {
+            // Error / loading state
+            if store.product == nil && store.errorMessage == nil {
+                Text("Loading product…")
+                    .font(Paper.text(.footnote)).foregroundStyle(Paper.inkSoft)
+            } else if let error = store.errorMessage {
+                Text(error)
+                    .font(Paper.text(.footnote))
+                    .foregroundStyle(Color(red: 0.66, green: 0.12, blue: 0.08))
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            Button { Task { await store.purchase() } } label: {
+                if store.isLoading { ProgressView().tint(Paper.cream) }
+                else { Text("Get Full Access for \(store.priceString)") }
+            }
+            .buttonStyle(.paper())
+            .disabled(store.isLoading)
+
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 10) { restoreButton; redeemButton }
+                VStack(spacing: 10) { restoreButton; redeemButton }
             }
         }
     }
 
-    private var priceLabel: String {
-        if let product = store.product {
-            return "Get Full Access — \(product.displayPrice)"
+    private var restoreButton: some View {
+        Button {
+            isRestoring = true
+            Task {
+                await store.restore()
+                isRestoring = false
+                if store.hasFullAccess { dismiss() }
+            }
+        } label: {
+            if isRestoring { ProgressView().tint(Paper.ink) }
+            else { Text("Restore Purchase").font(Paper.label(.subheadline)).lineLimit(1).fixedSize() }
         }
-        return "Get Full Access — $4.99"
+        .buttonStyle(.paper(.quiet, seed: 11))
+        .disabled(isRestoring)
+    }
+
+    private var redeemButton: some View {
+        Button { showRedeemSheet = true } label: {
+            Text("Redeem Code").font(Paper.label(.subheadline)).lineLimit(1).fixedSize()
+        }
+        .buttonStyle(.paper(.quiet, seed: 12))
     }
 }
 

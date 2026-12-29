@@ -10,64 +10,82 @@ enum AppLinks {
 
 // MARK: - Share card view
 
+/// A 4:5 picture for sharing. Everything here is still, and sized in fixed points, because it
+/// is drawn once by `ImageRenderer` rather than shown on screen.
 struct ShareCardView: View {
     let puzzle: Puzzle
     let elapsedSeconds: Int
-    /// Only the daily board shows its colored grid — that's the shared board
-    /// everyone competes on. Free Play cards keep just the time.
+    /// Only the daily shows its board, because that's the one everyone shares.
+    /// Free Play cards keep just the time.
     var isDaily: Bool = false
-
-    // Colored-square emojis indexed by region ID (up to 7 regions).
-    private let regionEmojis = ["🟫", "🟩", "🟦", "🟧", "🟨", "🟥", "🟪"]
+    /// The flower the puzzle was played for.
+    var species: HillSpecies = .marigold
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            header
-            if isDaily { grid }
-            footer
-        }
-        .padding(20)
-        .background(Color(red: 0.97, green: 0.95, blue: 0.90))
-        .cornerRadius(18)
+        Group { if isDaily { daily } else { freePlay } }
+            .foregroundStyle(Paper.ink)
+            .padding(20)
+            .frame(width: 360, height: 450)
+            .background(PaperWall())
+            .clipped()
+            .environment(\.dynamicTypeSize, .large)
     }
 
-    private var header: some View {
-        HStack(spacing: 10) {
-            Text("🌿")
-                .font(.system(size: 28))
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Puzzle Garden")
-                    .font(.system(.headline, design: .rounded).bold())
-                    .foregroundStyle(Color(red: 0.20, green: 0.38, blue: 0.22))
-                Text("\(puzzle.difficulty.label) · \(timeString)")
-                    .font(.system(.subheadline, design: .rounded))
-                    .foregroundStyle(Color(red: 0.45, green: 0.35, blue: 0.25))
+    private var daily: some View {
+        VStack(spacing: -6) {
+            HStack(alignment: .bottom, spacing: 10) {
+                character(scale: 0.4)
+                VStack(alignment: .leading, spacing: 6) {
+                    PaperTitle("Puzzle Garden", style: .title2)
+                    Text("Daily Puzzle, \(dateString)").font(Paper.text(.footnote))
+                    PaperTag(text: "\(puzzle.difficulty.label) in \(timeString)", systemImage: "clock.fill", color: Paper.cream)
+                }
+                .padding(.bottom, 20)
             }
-            Spacer()
+            .zIndex(1)
+            board
         }
     }
 
-    private var grid: some View {
-        let emojiSize: CGFloat = puzzle.size <= 5 ? 32 : puzzle.size == 6 ? 28 : 24
-        return VStack(spacing: 2) {
+    private var freePlay: some View {
+        VStack(spacing: -8) {
+            character(scale: 0.68).zIndex(1)
+            VStack(spacing: 8) {
+                PaperTitle("Puzzle Garden", style: .title)
+                Text("\(species.name) is thrilled.").font(Paper.text(.body)).foregroundStyle(Paper.inkSoft)
+                PaperTag(text: "\(puzzle.difficulty.label) in \(timeString)", systemImage: "clock.fill")
+            }
+            .padding(18)
+            .frame(maxWidth: .infinity)
+            .paperCard(lift: 1.4)
+        }
+    }
+
+    private func character(scale full: CGFloat) -> some View {
+        // The tall ones shrink a little so nobody's head leaves the picture.
+        let b = species.build
+        let scale = full * min(1, 350 / (b.stem - b.tuck + b.head))
+        return HillCharacter(species: species, mood: .delighted, t: 0, reduceMotion: true)
+            .shadow(color: Paper.shade.opacity(0.28), radius: 6, x: 8, y: 6)
+            .frame(width: 270, height: 370, alignment: .bottom)
+            .scaleEffect(scale, anchor: .bottom)
+            .frame(width: 270 * full, height: 370 * full, alignment: .bottom)
+    }
+
+    /// The empty board: colors only, never a flower or a mark, so it can't give the daily away.
+    private var board: some View {
+        let cell = 256 / CGFloat(puzzle.size)
+        return VStack(spacing: 0) {
             ForEach(0..<puzzle.size, id: \.self) { row in
-                HStack(spacing: 2) {
+                HStack(spacing: 0) {
                     ForEach(0..<puzzle.size, id: \.self) { col in
-                        // Blank grid — region colors only, never the solution.
-                        let regionID = puzzle.regions[row][col]
-                        Text(regionEmojis[regionID % regionEmojis.count])
-                            .font(.system(size: emojiSize))
+                        CellView(state: .empty, regionID: puzzle.regions[row][col], isConflict: false, isCorrect: nil, size: cell)
                     }
                 }
             }
         }
-    }
-
-    private var footer: some View {
-        Text(isDaily ? "Daily Puzzle: \(dateString)" : "Puzzle Garden")
-            .font(.system(.caption, design: .rounded))
-            .foregroundStyle(Color(red: 0.55, green: 0.45, blue: 0.35))
-            .frame(maxWidth: .infinity, alignment: .trailing)
+        .padding(8)
+        .paperCard(corner: 18, seed: 2, lift: 1.4)
     }
 
     private var dateString: String {
@@ -77,9 +95,7 @@ struct ShareCardView: View {
     }
 
     private var timeString: String {
-        let m = elapsedSeconds / 60
-        let s = elapsedSeconds % 60
-        return String(format: "%d:%02d", m, s)
+        String(format: "%d:%02d", elapsedSeconds / 60, elapsedSeconds % 60)
     }
 }
 
@@ -110,7 +126,7 @@ extension ShareCardView {
     let puzzle = Puzzle(grid: empty, regions: regions, solution: solution, difficulty: .five)
     return VStack(spacing: 16) {
         ShareCardView(puzzle: puzzle, elapsedSeconds: 154, isDaily: true)
-        ShareCardView(puzzle: puzzle, elapsedSeconds: 154, isDaily: false)
+        ShareCardView(puzzle: puzzle, elapsedSeconds: 154, isDaily: false, species: .pear)
     }
     .padding()
     .background(Color.gray.opacity(0.2))
