@@ -102,4 +102,15 @@ struct HillGardenTests {
         g.greet(.daisy, now: now)
         #expect(g.mood(of: .daisy, date: now.addingTimeInterval(1)) == .content)
     }
+
+    @Test func theFlowerYouWonForStaysPleased() {
+        var h = HillProgress()
+        for _ in 0..<3 { _ = h.win(for: .tulip) }
+        let noon = Calendar.current.date(bySettingHour: 12, minute: 0, second: 0, of: now)!
+        let g = HillGarden(h)
+        g.clock = .day
+        g.celebrate(.marigold, now: noon)
+        for s in 1..<60 { #expect([.delighted, .content].contains(g.mood(of: .marigold, date: noon.addingTimeInterval(Double(s))))) }
+        #expect((60..<240).contains { g.mood(of: .marigold, date: noon.addingTimeInterval(Double($0))) == .lookRight })
+    }
 }

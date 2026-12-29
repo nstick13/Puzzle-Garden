@@ -91,6 +91,10 @@ final class HillGarden {
 
         let t = date.timeIntervalSinceReferenceDate + Double(s.number) * 1.7
         let roll = Self.roll(s.number, Int(t / 3))
+        // Freshly watered, nobody has anything to be jealous about for a while.
+        if let drank = wateredAt[s], (0..<60).contains(date.timeIntervalSince(drank)) {
+            return roll < 4 ? .delighted : .content
+        }
         switch s {
         case .daisy, .buttercup, .apple: if roll < 3 { return .delighted }
         case .poppy, .waterlily:         if roll < 4 { return .asleep }

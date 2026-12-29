@@ -124,12 +124,14 @@ struct HillsideView: View {
             } label: {
                 Label(camera.isFar ? "Come closer" : "Whole hill",
                       systemImage: camera.isFar ? "plus.magnifyingglass" : "mountain.2.fill")
+                    .fixedSize()   // or it keeps its old width when the words change, and truncates
             }
             .buttonStyle(.paper(.secondary, wide: false))
             Button("Who's who") { showWhosWho = true }
                 .buttonStyle(.paper(.secondary, wide: false, seed: 14))
             #if DEBUG
-            testMenu
+            // Hidden for App Store screenshots.
+            if !UserDefaults.standard.bool(forKey: "hideTestMenu") { testMenu }
             #endif
         }
     }
