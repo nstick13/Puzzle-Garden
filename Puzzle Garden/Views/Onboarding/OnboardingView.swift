@@ -1,97 +1,102 @@
 import SwiftUI
 
+/// The story, told once: they can't stand each other, so keep them apart, and here is your hill.
 struct OnboardingView: View {
     var onDismiss: () -> Void
 
-    @State private var currentPage = 0
+    @State private var page = 0
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private let warmGreen = Color(red: 0.353, green: 0.478, blue: 0.235)
-    private let terra     = Color(red: 0.769, green: 0.443, blue: 0.294)
-    private let bg        = Color(red: 0.961, green: 0.941, blue: 0.910)
+    private let pageCount = 4
+    private var isLast: Bool { page == pageCount - 1 }
 
     var body: some View {
-        ZStack(alignment: .top) {
-            bg.ignoresSafeArea()
-
-            TabView(selection: $currentPage) {
-                MechanicPage()
-                    .tag(0)
-                DeductionPage()
-                    .tag(1)
-                ControlsPage()
-                    .tag(2)
-                GardenPage()
-                    .tag(3)
-            }
-            .tabViewStyle(.page(indexDisplayMode: .always))
-            .indexViewStyle(.page(backgroundDisplayMode: .always))
-
-            // Skip button
-            HStack {
-                Spacer()
-                Button("Skip") {
-                    onDismiss()
+        ZStack {
+            PaperWall()
+            VStack(spacing: 0) {
+                skip
+                TabView(selection: $page) {
+                    FeudPage().tag(0)
+                    DeductionPage(isShowing: page == 1).tag(1)
+                    ControlsPage(isShowing: page == 2).tag(2)
+                    HillPage(isShowing: page == 3).tag(3)
                 }
-                .font(.system(.subheadline, design: .rounded))
-                .foregroundStyle(Color(red: 0.45, green: 0.42, blue: 0.38))
+                .tabViewStyle(.page(indexDisplayMode: .never))
+                footer
+            }
+        }
+    }
+
+    private var skip: some View {
+        HStack {
+            Spacer()
+            Button("Skip", action: onDismiss)
+                .font(Paper.label(.subheadline))
+                .foregroundStyle(Paper.ink)
                 .padding(.horizontal, 20)
-                .padding(.top, 56)
-            }
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+                // "Get started" does the same job on the last page.
+                .opacity(isLast ? 0 : 1)
+                .disabled(isLast)
+                .accessibilityHidden(isLast)
         }
-        .safeAreaInset(edge: .bottom) {
-            if currentPage == 3 {
-                Button(action: onDismiss) {
-                    Text("Get started")
-                        .font(.system(.headline, design: .rounded))
-                        .foregroundStyle(.white)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 16)
-                        .background(warmGreen)
-                        .clipShape(RoundedRectangle(cornerRadius: 14))
+    }
+
+    private var footer: some View {
+        VStack(spacing: 14) {
+            HStack(spacing: 10) {
+                ForEach(0..<pageCount, id: \.self) { i in
+                    Circle()
+                        .fill(i == page ? Paper.leafDeep : Paper.cream)
+                        .overlay(Circle().stroke(Paper.shade.opacity(0.25), lineWidth: 1))
+                        .frame(width: 11, height: 11)
+                        .shadow(color: Paper.shade.opacity(0.3), radius: 0.8, x: 0.8, y: 1.2)
                 }
-                .padding(.horizontal, 32)
-                .padding(.bottom, 24)
-                .transition(.move(edge: .bottom).combined(with: .opacity))
             }
+            .accessibilityElement()
+            .accessibilityLabel("Page \(page + 1) of \(pageCount)")
+            .accessibilityAdjustableAction { turn($0 == .increment ? 1 : -1) }
+
+            Button(isLast ? "Get started" : "Next") {
+                if isLast { onDismiss() } else { turn(1) }
+            }
+            .buttonStyle(.paper())
         }
-        .animation(.easeInOut(duration: 0.25), value: currentPage)
+        .padding(.horizontal, 28)
+        .padding(.top, 10)
+        .padding(.bottom, 14)
+        .frame(maxWidth: 520)
+    }
+
+    private func turn(_ step: Int) {
+        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.3)) {
+            page = min(max(page + step, 0), pageCount - 1)
+        }
     }
 }
 
-// MARK: - Page 1: The Mechanic
+// MARK: - Page layout
 
-private struct MechanicPage: View {
-    private let warmGreen = Color(red: 0.353, green: 0.478, blue: 0.235)
-    private let warmGray  = Color(red: 0.45, green: 0.42, blue: 0.38)
+/// A heading, a picture and some words. Scrolls when large text makes it taller than the screen.
+private struct StoryPage<Content: View>: View {
+    let title: String
+    @ViewBuilder let content: Content
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 22) {
-                Spacer().frame(height: 56)
-
-                Text("How to grow\nyour garden")
-                    .font(.system(.title, design: .rounded).bold())
-                    .foregroundStyle(warmGreen)
-                    .multilineTextAlignment(.center)
-
-                MechanicGrid()
-                    .padding(.horizontal, 52)
-
-                VStack(alignment: .leading, spacing: 14) {
-                    RuleRow(icon: "square.grid.2x2.fill",
-                            iconColor: Color(red: 0.420, green: 0.561, blue: 0.278),
-                            text: "Each plot belongs to a **region** shown by color")
-                    RuleRow(icon: "leaf.fill",
-                            iconColor: warmGreen,
-                            text: "Plant exactly **one flower** per row, column, and region")
-                    RuleRow(icon: "arrow.up.left.and.arrow.down.right",
-                            iconColor: Color(red: 0.769, green: 0.443, blue: 0.294),
-                            text: "Flowers can't touch — **not even diagonally**")
-                }
-                .padding(.horizontal, 36)
+            VStack(spacing: 16) {
+                // The set line breaks only suit ordinary text sizes.
+                PaperTitle(typeSize.isAccessibilitySize ? title.replacing("\n", with: " ") : title, style: .title)
+                    .fixedSize(horizontal: false, vertical: true)
+                content
             }
-            // Reserve space for the page-control dots so the last rule never sits under them.
-            .padding(.bottom, 64)
+            .padding(.horizontal, 24)
+            .padding(.top, 4)
+            .padding(.bottom, 16)
+            .frame(maxWidth: 520)
+            .frame(maxWidth: .infinity)
         }
         .scrollBounceBehavior(.basedOnSize)
     }
@@ -99,529 +104,353 @@ private struct MechanicPage: View {
 
 private struct RuleRow: View {
     let icon: String
-    let iconColor: Color
     let text: LocalizedStringKey
+    @ScaledMetric private var iconWidth: CGFloat = 26
 
     var body: some View {
-        HStack(alignment: .top, spacing: 12) {
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
             Image(systemName: icon)
-                .font(.system(.body))
-                .foregroundStyle(iconColor)
-                .frame(width: 28)
+                .font(Paper.label(.body))
+                .foregroundStyle(Paper.leafDeep)
+                .frame(width: iconWidth)
+                .accessibilityHidden(true)
             Text(text)
-                .font(.system(.subheadline, design: .rounded))
-                .foregroundStyle(Color(red: 0.30, green: 0.25, blue: 0.20))
+                .font(Paper.text())
+                .foregroundStyle(Paper.ink)
                 .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
         }
     }
 }
 
-// MARK: - Page 2: How to think (deduction)
-
-/// Teaches the mental model — elimination, not guessing. A 4×4 board solves itself:
-/// place a flower → it rules out its row/column/neighbors → that forces the next, and so on.
-/// The cascade is hand-verified: every "only one left" beat is a true naked single.
-private struct DeductionPage: View {
-    private let warmGreen = Color(red: 0.353, green: 0.478, blue: 0.235)
-    private let warmGray  = Color(red: 0.45, green: 0.42, blue: 0.38)
-
+private struct RuleCard<Rows: View>: View {
+    var seed = 1
+    @ViewBuilder let rows: Rows
     var body: some View {
-        ScrollView {
-            VStack(spacing: 24) {
-                Spacer().frame(height: 72)
-
-                Text("You never\nhave to guess")
-                    .font(.system(.title, design: .rounded).bold())
-                    .foregroundStyle(warmGreen)
-                    .multilineTextAlignment(.center)
-
-                DeductionBoard()
-                    .padding(.horizontal, 44)
-            }
-            .padding(.bottom, 64)
-        }
-        .scrollBounceBehavior(.basedOnSize)
+        VStack(alignment: .leading, spacing: 11) { rows }
+            .padding(16)
+            .paperCard(seed: seed)
     }
 }
 
-private struct DeductionBoard: View {
+/// A character standing on something, at a fraction of its size on the hill.
+private struct StoryActor: View {
+    let species: HillSpecies
+    var mood: HillMood = .content
+    var scale: CGFloat = 0.34
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    // Region index per cell. A=0, B=1, C=2, D=3.
-    private let regions: [[Int]] = [
-        [0, 0, 1, 1],
-        [2, 0, 0, 1],
-        [2, 2, 3, 1],
-        [2, 3, 3, 3],
-    ]
-    private let regionColors: [Color] = [
-        Color(red: 0.353, green: 0.478, blue: 0.235),
-        Color(red: 0.769, green: 0.443, blue: 0.294),
-        Color(red: 0.545, green: 0.412, blue: 0.259),
-        Color(red: 0.420, green: 0.561, blue: 0.278),
-    ]
-    private let gold = Color(red: 0.85, green: 0.62, blue: 0.18)
+    var body: some View {
+        TimelineView(HillClock.schedule(reduceMotion: reduceMotion)) { ctx in
+            HillCharacter(species: species, mood: mood, t: ctx.date.timeIntervalSinceReferenceDate, reduceMotion: reduceMotion)
+        }
+        .shadow(color: Paper.shade.opacity(0.28), radius: 6, x: 8, y: 6)
+        .frame(width: 240, height: 400, alignment: .bottom)
+        .scaleEffect(scale, anchor: .bottom)
+        .frame(width: 240 * scale, height: 400 * scale, alignment: .bottom)
+        .accessibilityHidden(true)
+    }
+}
 
-    // Verified forced cascade (see header). Eliminations revealed step by step.
-    private let f1 = GridIndex(row: 0, col: 1)
-    private let f2 = GridIndex(row: 1, col: 3)
-    private let f3 = GridIndex(row: 3, col: 2)
-    private let f4 = GridIndex(row: 2, col: 0)
-    private let e1 = [(0,0),(0,2),(0,3),(1,0),(1,1),(1,2),(2,1),(3,1)].map { GridIndex(row: $0.0, col: $0.1) }
-    private let e2 = [(2,3),(3,3),(2,2)].map { GridIndex(row: $0.0, col: $0.1) }
-    private let e3 = [GridIndex(row: 3, col: 0)]
+// MARK: - Page 1: the feud
 
-    @State private var flowers: Set<GridIndex> = []
-    @State private var ruledOut: Set<GridIndex> = []
-    @State private var forced: GridIndex?
-    @State private var caption = "Every row, column, and plot gets one flower."
+private struct FeudPage: View {
+    var body: some View {
+        StoryPage(title: "These flowers can't\nstand each other") {
+            VStack(spacing: -5) {
+                HStack(alignment: .bottom, spacing: 0) {
+                    StoryActor(species: .marigold, mood: .lookRight)
+                    StoryActor(species: .tulip, mood: .lookLeft)
+                    StoryActor(species: .daisy, mood: .delighted)
+                }
+                .zIndex(1)
+                LessonBoard(flowers: Set(Lesson.solution), wrong: Lesson.tooClose)
+                    .frame(maxWidth: 208)
+                    .accessibilityElement()
+                    .accessibilityLabel("A finished board. Four flowers, each with its own row, column and color. A fifth square is crossed out in red because it touches two of them.")
+            }
+            RuleCard {
+                RuleRow(icon: "square.grid.2x2.fill", text: "So give each one its **own color**")
+                RuleRow(icon: "arrow.left.and.right", text: "Its **own row** and its **own column**")
+                RuleRow(icon: "arrow.up.left.and.arrow.down.right", text: "And **no two touching**, not even diagonally")
+            }
+        }
+    }
+}
 
-    private let warmGray = Color(red: 0.45, green: 0.42, blue: 0.38)
+// MARK: - Page 2: how to think
+
+/// Teaches elimination rather than guessing. The board solves itself: one flower rules out its
+/// row, column and neighbors, which forces the next, and so on.
+private struct DeductionPage: View {
+    let isShowing: Bool
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var flowers: Set<Lesson.Cell> = []
+    @State private var ruledOut: Set<Lesson.Cell> = []
+    @State private var forced: Lesson.Cell?
+    @State private var planted: Lesson.Cell?
+    @State private var caption = Self.opening
+
+    private static let opening = "One flower for every row, column and color."
 
     var body: some View {
-        VStack(spacing: 18) {
-            grid
-            Text(caption)
-                .font(.system(.subheadline, design: .rounded).weight(.medium))
-                .foregroundStyle(warmGray)
+        StoryPage(title: "You never\nhave to guess") {
+            VStack(spacing: -5) {
+                StoryActor(species: .cornflower, mood: flowers.count == 4 ? .delighted : .content, scale: 0.34)
+                    .zIndex(1)
+                LessonBoard(flowers: flowers, marks: ruledOut, forced: forced, planted: planted)
+                    .frame(maxWidth: 290)
+            }
+            .accessibilityElement()
+            .accessibilityLabel("A worked example. One flower rules out its row, its column and every square it would touch. That leaves a single square for the next flower, and so on until the board is solved.")
+            // The longest caption sets the height, so the board never jumps.
+            Text("Nobody else can share its row or column, or touch it.")
+                .hidden()
+                .overlay { Text(caption) }
+                .font(Paper.label(.body))
+                .foregroundStyle(Paper.ink)
                 .multilineTextAlignment(.center)
-                .frame(minHeight: 44)
-                .animation(.easeInOut(duration: 0.2), value: caption)
+                .frame(maxWidth: .infinity)
+                .padding(.horizontal, 16).padding(.vertical, 14)
+                .paperCard(seed: 4)
+                .accessibilityHidden(true)
         }
-        .task {
+        .task(id: isShowing) {
+            guard isShowing else { return }
+            if reduceMotion { showSolved() } else { await play() }
+        }
+    }
+
+    private func showSolved() {
+        flowers = Set(Lesson.solution)
+        ruledOut = Set(Lesson.cells).subtracting(flowers)
+        caption = "Every flower here was forced by logic."
+    }
+
+    private func play() async {
+        do {
+            while true {
+                withAnimation(.easeInOut(duration: 0.3)) { flowers = []; ruledOut = []; forced = nil }
+                planted = nil
+                caption = Self.opening
+                try await pause(1.4)
+
+                caption = "Start with one flower."
+                plant(Lesson.first)
+                try await pause(1.2)
+
+                caption = "Nobody else can share its row or column, or touch it."
+                rule(Lesson.outAfterFirst)
+                try await pause(2.2)
+
+                try await force(Lesson.second, "Only one square left in this row.", then: Lesson.outAfterSecond)
+                try await force(Lesson.third, "Only one left in this color, too.", then: Lesson.outAfterThird)
+                try await force(Lesson.fourth, "And the last one falls into place.", then: [])
+
+                caption = "Rule out the impossible. That's the whole trick."
+                try await pause(3)
+            }
+        } catch {}   // Cancelled: the page was turned.
+    }
+
+    /// Point out a square that's the only one left, then plant it and rule out what follows.
+    private func force(_ cell: Lesson.Cell, _ text: String, then out: [Lesson.Cell]) async throws {
+        caption = text
+        withAnimation(.easeInOut(duration: 0.25)) { forced = cell }
+        try await pause(1.1)
+        withAnimation(.easeInOut(duration: 0.2)) { forced = nil }
+        plant(cell)
+        rule(out)
+        try await pause(1.3)
+    }
+
+    private func plant(_ cell: Lesson.Cell) { flowers.insert(cell); planted = cell }
+    private func rule(_ cells: [Lesson.Cell]) { ruledOut.formUnion(cells) }
+    private func pause(_ seconds: Double) async throws { try await Task.sleep(for: .seconds(seconds)) }
+}
+
+// MARK: - Page 3: the controls
+
+private struct ControlsPage: View {
+    let isShowing: Bool
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var flowers: Set<Lesson.Cell> = []
+    @State private var marks: Set<Lesson.Cell> = []
+    @State private var planted: Lesson.Cell?
+    /// Where the finger is, and whether it's pressing.
+    @State private var finger = Lesson.Cell(row: 0, col: 0)
+    @State private var pressing = false
+    @State private var fingerShown = false
+
+    private static let corner = Lesson.Cell(row: 0, col: 0)
+    /// Dragging across these is a real move: all three touch the first flower.
+    private static let dragged = (0...2).map { Lesson.Cell(row: 1, col: $0) }
+
+    var body: some View {
+        StoryPage(title: "Tap, double-tap,\ndrag") {
+            LessonBoard(rows: 0..<2, flowers: flowers, marks: marks, planted: planted) { size in
+                fingertip(size)
+            }
+            .frame(maxWidth: 330)
+            .accessibilityHidden(true)
+            .padding(.vertical, 8)
+            RuleCard(seed: 5) {
+                RuleRow(icon: "hand.point.up.left.fill", text: "**Tap** to rule a square out. Tap again to clear it")
+                RuleRow(icon: "hand.tap.fill", text: "**Double-tap** to plant a flower. Only a quick double tap counts as a guess")
+                RuleRow(icon: "hand.draw.fill", text: "**Drag** to rule out lots of squares in one go")
+            }
+        }
+        .task(id: isShowing) {
+            guard isShowing else { return }
             if reduceMotion {
-                showSolved()
+                flowers = [Lesson.first]
+                marks = Set([Self.corner] + Self.dragged)
             } else {
                 await play()
             }
         }
     }
 
-    private var grid: some View {
-        VStack(spacing: 4) {
-            ForEach(0..<4, id: \.self) { row in
-                HStack(spacing: 4) {
-                    ForEach(0..<4, id: \.self) { col in
-                        cell(GridIndex(row: row, col: col))
-                    }
-                }
-            }
-        }
-        .padding(12)
-        .background(
-            RoundedRectangle(cornerRadius: 14)
-                .fill(Color(red: 0.98, green: 0.96, blue: 0.93))
-                .shadow(color: .black.opacity(0.06), radius: 8, y: 3)
-        )
-    }
-
-    private func cell(_ idx: GridIndex) -> some View {
-        let color = regionColors[regions[idx.row][idx.col]]
-        let isFlower = flowers.contains(idx)
-        let isOut = ruledOut.contains(idx)
-        let isForced = forced == idx
-
-        return ZStack {
-            RoundedRectangle(cornerRadius: 7)
-                .fill(color.opacity(isOut && !isFlower ? 0.12 : 0.30))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 7)
-                        .stroke(isForced ? gold : color.opacity(isOut ? 0.2 : 0.5),
-                                lineWidth: isForced ? 3 : 1.5)
-                )
-
-            if isFlower {
-                Image(systemName: "leaf.fill")
-                    .font(.system(size: 20))
-                    .foregroundStyle(color)
-                    .transition(.scale(scale: 0.2).combined(with: .opacity))
-            } else if isOut {
-                Image(systemName: "xmark")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(warmGray.opacity(0.45))
-                    .transition(.opacity)
-            }
-        }
-        .frame(maxWidth: .infinity)
-        .aspectRatio(1, contentMode: .fit)
-        .scaleEffect(isForced ? 1.06 : 1)
-    }
-
-    private func showSolved() {
-        flowers = [f1, f2, f3, f4]
-        caption = "Every move is forced by logic — no guessing."
+    private func fingertip(_ cell: CGFloat) -> some View {
+        Circle()
+            .fill(Paper.cream.opacity(pressing ? 0.85 : 0.5))
+            .overlay(Circle().stroke(Paper.ink.opacity(0.55), lineWidth: 2))
+            .frame(width: cell * 0.44, height: cell * 0.44)
+            .shadow(color: Paper.shade.opacity(0.35), radius: pressing ? 1 : 4, x: pressing ? 1 : 4, y: pressing ? 1 : 6)
+            .scaleEffect(pressing ? 0.8 : 1)
+            // Low in the square, so it never hides what it just did.
+            .position(x: (CGFloat(finger.col) + 0.76) * cell, y: (CGFloat(finger.row) + 0.8) * cell)
+            .opacity(fingerShown ? 1 : 0)
     }
 
     private func play() async {
-        while !Task.isCancelled {
-            reset()
-            await pause(1.1)
+        do {
+            while true {
+                withAnimation(.easeInOut(duration: 0.3)) { flowers = []; marks = [] }
+                planted = nil
+                finger = Self.corner
+                withAnimation(.easeIn(duration: 0.2)) { fingerShown = true }
+                try await pause(0.8)
 
-            caption = "Plant one flower…"
-            bloom(f1)
-            await pause(1.0)
+                // Tap, tap again to clear, and once more to leave it marked.
+                for on in [true, false, true] {
+                    try await press()
+                    if on { marks.insert(Self.corner) } else { marks.remove(Self.corner) }
+                    try await pause(0.8)
+                }
 
-            caption = "…it rules out its row, column, and every touching square."
-            rule(e1)
-            await pause(1.6)
+                try await move(to: Lesson.first)
+                try await press()
+                try await press()
+                flowers.insert(Lesson.first)
+                planted = Lesson.first
+                try await pause(1.3)
 
-            await force(f2, "Only one open square left in this row.", reveal: e2)
-            await force(f3, "Only one left in this plot, too.", reveal: e3)
-            await force(f4, "And the last falls into place.", reveal: [])
-
-            caption = "Rule out the impossible. You never have to guess. 🌱"
-            await pause(2.6)
+                try await move(to: Self.dragged[0])
+                withAnimation(.easeOut(duration: 0.12)) { pressing = true }
+                for cell in Self.dragged {
+                    withAnimation(.linear(duration: 0.26)) { finger = cell }
+                    try await pause(0.2)
+                    marks.insert(cell)
+                    try await pause(0.12)
+                }
+                withAnimation(.easeOut(duration: 0.12)) { pressing = false }
+                withAnimation(.easeOut(duration: 0.4).delay(0.3)) { fingerShown = false }
+                try await pause(2.4)
+            }
+        } catch {
+            pressing = false
+            fingerShown = false
         }
     }
 
-    // MARK: - Steps
-
-    private func reset() {
-        withAnimation(.easeInOut(duration: 0.3)) {
-            flowers = []; ruledOut = []; forced = nil
-        }
-        caption = "Every row, column, and plot gets one flower."
+    private func press() async throws {
+        withAnimation(.easeOut(duration: 0.08)) { pressing = true }
+        try await pause(0.11)
+        withAnimation(.easeOut(duration: 0.08)) { pressing = false }
+        try await pause(0.09)
     }
 
-    private func bloom(_ idx: GridIndex) {
-        withAnimation(.spring(response: 0.35, dampingFraction: 0.55)) {
-            _ = flowers.insert(idx)
-        }
+    private func move(to cell: Lesson.Cell) async throws {
+        withAnimation(.easeInOut(duration: 0.4)) { finger = cell }
+        try await pause(0.6)
     }
 
-    private func rule(_ cells: [GridIndex]) {
-        withAnimation(.easeInOut(duration: 0.45)) {
-            ruledOut.formUnion(cells)
-        }
-    }
-
-    /// Highlight a forced cell, then bloom it and reveal the next round of eliminations.
-    private func force(_ idx: GridIndex, _ text: String, reveal: [GridIndex]) async {
-        caption = text
-        withAnimation(.easeInOut(duration: 0.25)) { forced = idx }
-        await pause(0.9)
-        withAnimation(.easeInOut(duration: 0.2)) { forced = nil }
-        bloom(idx)
-        if !reveal.isEmpty { rule(reveal) }
-        await pause(1.3)
-    }
-
-    private func pause(_ seconds: Double) async {
-        try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
-    }
+    private func pause(_ seconds: Double) async throws { try await Task.sleep(for: .seconds(seconds)) }
 }
 
-// MARK: - Page 3: The Controls
+// MARK: - Page 4: your hill
 
-private struct ControlsPage: View {
-    private let warmGreen = Color(red: 0.353, green: 0.478, blue: 0.235)
-    private let warmGray  = Color(red: 0.45, green: 0.42, blue: 0.38)
+private struct HillPage: View {
+    let isShowing: Bool
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var blooms = 0
+    @State private var happy = false
 
     var body: some View {
-        ScrollView {
-            VStack(spacing: 28) {
-                Spacer().frame(height: 72)
+        StoryPage(title: "And this is\nyour hill") {
+            scene
+            RuleCard(seed: 8) {
+                RuleRow(icon: "person.fill", text: "**One flower lives here now.** Marigold was here first, and will mention it")
+                RuleRow(icon: "leaf.fill", text: "**Win a puzzle for a flower** and its patch grows")
+                RuleRow(icon: "figure.walk.arrival", text: "**More move in** as you go. They'll cope")
+            }
+        }
+        .task(id: isShowing) {
+            blooms = 0
+            guard isShowing else { return }
+            await grow()
+        }
+    }
 
-                Text("Two taps\nto play")
-                    .font(.system(.title, design: .rounded).bold())
-                    .foregroundStyle(warmGreen)
-                    .multilineTextAlignment(.center)
-
-                TapDemoCell()
-                    .padding(.vertical, 4)
-
-                VStack(alignment: .leading, spacing: 14) {
-                    RuleRow(icon: "hand.point.up.left",
-                            iconColor: Color(red: 0.769, green: 0.443, blue: 0.294),
-                            text: "**Single tap** to rule a square out — tap again to clear it")
-                    RuleRow(icon: "hand.tap.fill",
-                            iconColor: warmGreen,
-                            text: "**Double tap** to plant a flower. Only a quick double tap counts as a guess")
+    /// The lowest slope of the real hill, with Marigold on it.
+    private var scene: some View {
+        Color.clear
+            .frame(height: 250)
+            .overlay(alignment: .bottom) {
+                Image("hill_land_flowerbeds").resizable().scaledToFill()
+                    .frame(width: 620, height: 368)
+                    .offset(x: -70, y: 120)
+            }
+            .overlay(alignment: .bottom) {
+                ZStack(alignment: .bottom) {
+                    HillBlooms(species: .marigold, blooms: blooms, golden: 0)
+                        .shadow(color: Paper.shade.opacity(0.3), radius: 5, x: 8, y: 6)
+                    StoryActor(species: .marigold, mood: happy ? .delighted : .content, scale: 1)
                 }
-                .padding(.horizontal, 36)
+                .frame(width: 560, height: 400, alignment: .bottom)
+                .scaleEffect(0.55, anchor: .bottom)
+                .frame(width: 308, height: 220, alignment: .bottom)
+                .offset(x: -24, y: -22)
             }
-            .padding(.bottom, 64)
-        }
-        .scrollBounceBehavior(.basedOnSize)
-    }
-}
-
-/// A single demo cell that loops: single-tap → ✕, clear, then double-tap → flower.
-private struct TapDemoCell: View {
-    private enum Symbol { case none, mark, flower }
-
-    @State private var symbol: Symbol = .none
-    @State private var caption = "Single tap to rule it out"
-    @State private var ringScale: CGFloat = 0.3
-    @State private var ringOpacity: Double = 0
-
-    private let green = Color(red: 0.353, green: 0.478, blue: 0.235)
-    private let warmGray = Color(red: 0.45, green: 0.42, blue: 0.38)
-
-    var body: some View {
-        VStack(spacing: 16) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 16)
-                    .fill(green.opacity(0.20))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 16)
-                            .stroke(green.opacity(0.45), lineWidth: 2)
-                    )
-
-                // Tap ripple.
-                Circle()
-                    .fill(green.opacity(0.35))
-                    .frame(width: 70, height: 70)
-                    .scaleEffect(ringScale)
-                    .opacity(ringOpacity)
-
-                switch symbol {
-                case .none:
-                    EmptyView()
-                case .mark:
-                    Image(systemName: "xmark")
-                        .font(.system(size: 44, weight: .semibold))
-                        .foregroundStyle(warmGray.opacity(0.7))
-                        .transition(.scale(scale: 0.4).combined(with: .opacity))
-                case .flower:
-                    Image(systemName: "leaf.fill")
-                        .font(.system(size: 48))
-                        .foregroundStyle(green)
-                        .transition(.scale(scale: 0.3).combined(with: .opacity))
-                }
+            .overlay(alignment: .bottomTrailing) {
+                Image("hill_sprout").resizable().scaledToFit().frame(width: 52)
+                    .shadow(color: Paper.shade.opacity(0.3), radius: 2, x: 3, y: 3)
+                    .padding(.trailing, 28).padding(.bottom, 128)
             }
-            .frame(width: 132, height: 132)
-
-            Text(caption)
-                .font(.system(.subheadline, design: .rounded).weight(.medium))
-                .foregroundStyle(warmGray)
-                .animation(.easeInOut(duration: 0.2), value: caption)
-        }
-        .task { await loop() }
+            .background(Paper.wall.overlay(PaperFibre()))
+            .clipShape(CutCard(corner: 14, seed: 6))
+            .padding(9)
+            .paperCard(corner: 20, seed: 7, lift: 1.4)
+            .accessibilityElement()
+            .accessibilityLabel("Marigold on a paper hill, with a few new blooms and a sprout nearby")
     }
 
-    private func ripple() async {
-        ringScale = 0.3
-        ringOpacity = 0.6
-        withAnimation(.easeOut(duration: 0.45)) {
-            ringScale = 1.25
-            ringOpacity = 0
-        }
-        try? await Task.sleep(nanoseconds: 220_000_000)
-    }
-
-    private func loop() async {
-        while !Task.isCancelled {
-            // Single tap → rule out.
-            caption = "Single tap to rule it out"
-            await ripple()
-            withAnimation(.spring(response: 0.3, dampingFraction: 0.6)) { symbol = .mark }
-            try? await Task.sleep(nanoseconds: 1_300_000_000)
-
-            // Single tap again → clear.
-            await ripple()
-            withAnimation(.easeInOut(duration: 0.25)) { symbol = .none }
-            try? await Task.sleep(nanoseconds: 700_000_000)
-
-            // Double tap → plant a flower.
-            caption = "Double tap to plant a flower"
-            await ripple()
-            await ripple()
-            withAnimation(.spring(response: 0.35, dampingFraction: 0.55)) { symbol = .flower }
-            try? await Task.sleep(nanoseconds: 1_700_000_000)
-
-            // Reset for the next loop.
-            withAnimation(.easeInOut(duration: 0.3)) { symbol = .none }
-            try? await Task.sleep(nanoseconds: 600_000_000)
-        }
-    }
-}
-
-// 4×4 grid demonstrating the mechanic.
-// Same hand-verified solvable layout as DeductionPage: exactly one flower per
-// row, column, and region, and no two flowers touch (not even diagonally).
-private struct MechanicGrid: View {
-    // Region color index per cell [row][col]
-    private let regions: [[Int]] = [
-        [0, 0, 1, 1],
-        [2, 0, 0, 1],
-        [2, 2, 3, 1],
-        [2, 3, 3, 3],
-    ]
-
-    // Correct flower placements: (row, col)
-    private let flowers: Set<GridIndex> = [
-        GridIndex(row: 0, col: 1),
-        GridIndex(row: 1, col: 3),
-        GridIndex(row: 2, col: 0),
-        GridIndex(row: 3, col: 2),
-    ]
-
-    // Wrong/invalid cell demonstrating adjacency rule (diagonal to flower at 0,1)
-    private let invalidCell = GridIndex(row: 1, col: 2)
-
-    private let regionColors: [Color] = [
-        Color(red: 0.353, green: 0.478, blue: 0.235),   // warm green
-        Color(red: 0.769, green: 0.443, blue: 0.294),   // terracotta
-        Color(red: 0.545, green: 0.412, blue: 0.259),   // earth brown
-        Color(red: 0.420, green: 0.561, blue: 0.278),   // sec green
-    ]
-
-    var body: some View {
-        VStack(spacing: 3) {
-            ForEach(0..<4, id: \.self) { row in
-                HStack(spacing: 3) {
-                    ForEach(0..<4, id: \.self) { col in
-                        let idx = GridIndex(row: row, col: col)
-                        let isFlower = flowers.contains(idx)
-                        let isInvalid = idx == invalidCell
-                        let color = regionColors[regions[row][col]]
-
-                        ZStack {
-                            RoundedRectangle(cornerRadius: 6)
-                                .fill(color.opacity(0.28))
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 6)
-                                        .stroke(color.opacity(0.50), lineWidth: 1.5)
-                                )
-
-                            if isFlower {
-                                Image(systemName: "leaf.fill")
-                                    .font(.system(size: 20))
-                                    .foregroundStyle(color)
-                            } else if isInvalid {
-                                Image(systemName: "xmark.circle.fill")
-                                    .font(.system(size: 20))
-                                    .foregroundStyle(Color.red.opacity(0.75))
-                            }
-                        }
-                        .frame(maxWidth: .infinity)
-                        .aspectRatio(1, contentMode: .fit)
-                    }
-                }
+    /// Two wins' worth, two blooms at a time.
+    private func grow() async {
+        if reduceMotion { blooms = 4; return }
+        do {
+            for _ in 0..<2 {
+                try await Task.sleep(for: .seconds(1.1))
+                happy = true
+                withAnimation(.spring(response: 0.55, dampingFraction: 0.5)) { blooms += HillProgress.bloomsPerWin }
+                try await Task.sleep(for: .seconds(1.3))
+                happy = false
             }
-        }
-        .padding(12)
-        .background(
-            RoundedRectangle(cornerRadius: 14)
-                .fill(Color(red: 0.98, green: 0.96, blue: 0.93))
-                .shadow(color: .black.opacity(0.06), radius: 8, y: 3)
-        )
-    }
-}
-
-private struct GridIndex: Hashable {
-    let row: Int
-    let col: Int
-}
-
-// MARK: - Page 2: The Garden
-
-private struct GardenPage: View {
-    private let warmGreen = Color(red: 0.353, green: 0.478, blue: 0.235)
-    private let warmGray  = Color(red: 0.45, green: 0.42, blue: 0.38)
-
-    @State private var visibleCount = 0
-
-    // 4×4 garden: true = has plant, false = empty plot
-    private let plotsFilled: [Bool] = [
-        true, true, false, false,
-        true, false, false, false,
-        false, false, false, false,
-        false, false, false, false,
-    ]
-
-    var body: some View {
-        ScrollView {
-            VStack(spacing: 28) {
-                Spacer().frame(height: 72)
-
-                Text("Every puzzle\nplants something new")
-                    .font(.system(.title, design: .rounded).bold())
-                    .foregroundStyle(warmGreen)
-                    .multilineTextAlignment(.center)
-                    .padding(.horizontal, 32)
-
-                GardenPlotGrid(plotsFilled: plotsFilled, visibleCount: visibleCount)
-                    .padding(.horizontal, 50)
-                    .onAppear {
-                        animatePlants()
-                    }
-
-                Text("Solve puzzles. Watch your garden grow.")
-                    .font(.system(.headline, design: .rounded))
-                    .foregroundStyle(warmGray)
-                    .multilineTextAlignment(.center)
-                    .padding(.horizontal, 32)
-            }
-            // Room for the page dots and the "Get started" safe-area button.
-            .padding(.bottom, 96)
-        }
-        .scrollBounceBehavior(.basedOnSize)
-    }
-
-    private func animatePlants() {
-        visibleCount = 0
-        let filledIndices = plotsFilled.indices.filter { plotsFilled[$0] }
-        for (i, _) in filledIndices.enumerated() {
-            DispatchQueue.main.asyncAfter(deadline: .now() + Double(i) * 0.15 + 0.3) {
-                withAnimation(.spring(duration: 0.4)) {
-                    visibleCount = i + 1
-                }
-            }
-        }
-    }
-}
-
-private struct GardenPlotGrid: View {
-    let plotsFilled: [Bool]
-    let visibleCount: Int
-
-    private let terra    = Color(red: 0.769, green: 0.443, blue: 0.294)
-    private let green    = Color(red: 0.353, green: 0.478, blue: 0.235)
-    private let secGreen = Color(red: 0.420, green: 0.561, blue: 0.278)
-    private let soil     = Color(red: 0.545, green: 0.412, blue: 0.259)
-
-    private let plantEmojis = ["🌸", "🌿", "🌱", "🌻"]
-    private var filledIndices: [Int] { plotsFilled.indices.filter { plotsFilled[$0] } }
-
-    var body: some View {
-        let cols = 4
-        VStack(spacing: 6) {
-            ForEach(0..<4, id: \.self) { row in
-                HStack(spacing: 6) {
-                    ForEach(0..<cols, id: \.self) { col in
-                        let idx = row * cols + col
-                        let isFilled = plotsFilled[idx]
-                        let filledRank = filledIndices.firstIndex(of: idx) ?? -1
-                        let isVisible = isFilled && filledRank < visibleCount
-
-                        ZStack {
-                            RoundedRectangle(cornerRadius: 8)
-                                .fill(soil.opacity(0.14))
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 8)
-                                        .stroke(soil.opacity(0.30), lineWidth: 1.5)
-                                )
-
-                            if isVisible {
-                                Text(plantEmojis[filledRank % plantEmojis.count])
-                                    .font(.system(size: 26))
-                                    .transition(.scale(scale: 0.1).combined(with: .opacity))
-                            }
-                        }
-                        .frame(maxWidth: .infinity)
-                        .aspectRatio(1, contentMode: .fit)
-                    }
-                }
-            }
-        }
-        .padding(12)
-        .background(
-            RoundedRectangle(cornerRadius: 16)
-                .fill(Color(red: 0.98, green: 0.965, blue: 0.945))
-                .shadow(color: .black.opacity(0.06), radius: 8, y: 3)
-        )
+        } catch { happy = false }
     }
 }
 

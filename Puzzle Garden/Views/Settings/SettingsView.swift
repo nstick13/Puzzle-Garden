@@ -1,6 +1,7 @@
 import SwiftUI
 import StoreKit
 
+/// Ordinary system rows and switches, on card.
 struct SettingsView: View {
     @AppStorage("soundEnabled") private var soundEnabled = true
     @AppStorage("hapticsEnabled") private var hapticsEnabled = true
@@ -9,97 +10,99 @@ struct SettingsView: View {
     private let store = StoreManager.shared
     @State private var showRedeemSheet = false
 
-    private let warmGreen = Color(red: 0.353, green: 0.478, blue: 0.235)
-    private let bg = Color(red: 0.961, green: 0.941, blue: 0.910)
-
     var body: some View {
         ZStack {
-            bg.ignoresSafeArea()
+            PaperWall()
 
             List {
                 Section {
-                    Toggle(isOn: $soundEnabled) {
-                        Label("Sound", systemImage: "speaker.wave.2.fill")
-                            .foregroundStyle(Color(red: 0.30, green: 0.22, blue: 0.14))
-                    }
-                    .tint(warmGreen)
-
-                    Toggle(isOn: $hapticsEnabled) {
-                        Label("Haptics", systemImage: "hand.tap.fill")
-                            .foregroundStyle(Color(red: 0.30, green: 0.22, blue: 0.14))
-                    }
-                    .tint(warmGreen)
+                    Toggle(isOn: $soundEnabled) { row("Sound", "speaker.wave.2.fill") }
+                    Toggle(isOn: $hapticsEnabled) { row("Haptics", "hand.tap.fill") }
                 } header: {
-                    Text("Feedback")
-                        .font(.system(.footnote, design: .rounded))
+                    VStack(alignment: .leading, spacing: 18) {
+                        title
+                        header("Feedback")
+                    }
                 }
-                .listRowBackground(Color(red: 0.98, green: 0.97, blue: 0.95))
+                .listRowBackground(card)
 
                 Section {
-                    Toggle(isOn: $hardMode) {
-                        Label("Thorns mode", systemImage: "exclamationmark.triangle.fill")
-                            .foregroundStyle(Color(red: 0.30, green: 0.22, blue: 0.14))
-                    }
-                    .tint(warmGreen)
+                    Toggle(isOn: $hardMode) { row("Thorns mode", "exclamationmark.triangle.fill") }
                 } header: {
-                    Text("Challenge")
-                        .font(.system(.footnote, design: .rounded))
+                    header("Challenge")
                 } footer: {
-                    Text("No mistake hints — wrong flowers aren't flagged. You'll find out when the garden doesn't bloom. Every puzzle is still solvable without guessing.")
-                        .font(.system(.caption, design: .rounded))
+                    footer("Wrong guesses aren't marked, and nobody's face gives it away. You'll know you got it when they all smile. Every puzzle can still be solved without guessing.")
                 }
-                .listRowBackground(Color(red: 0.98, green: 0.97, blue: 0.95))
+                .listRowBackground(card)
 
                 Section {
                     if store.hasFullAccess {
-                        Label("Full Access unlocked", systemImage: "checkmark.seal.fill")
-                            .foregroundStyle(warmGreen)
+                        row("Full Access unlocked", "checkmark.seal.fill")
                     } else {
-                        Button {
-                            showRedeemSheet = true
-                        } label: {
-                            Label("Redeem Code", systemImage: "giftcard.fill")
-                                .foregroundStyle(Color(red: 0.30, green: 0.22, blue: 0.14))
-                        }
-                        Button {
-                            Task { await store.restore() }
-                        } label: {
-                            Label("Restore Purchase", systemImage: "arrow.clockwise")
-                                .foregroundStyle(Color(red: 0.30, green: 0.22, blue: 0.14))
-                        }
+                        Button { showRedeemSheet = true } label: { row("Redeem Code", "giftcard.fill") }
+                        Button { Task { await store.restore() } } label: { row("Restore Purchase", "arrow.clockwise") }
                     }
                 } header: {
-                    Text("Purchases")
-                        .font(.system(.footnote, design: .rounded))
+                    header("Purchases")
                 } footer: {
                     if !store.hasFullAccess {
-                        Text("Have a promo code? Redeem it here to unlock unlimited Free Play.")
-                            .font(.system(.caption, design: .rounded))
+                        footer("Have a promo code? Redeem it here to unlock unlimited Free Play.")
                     }
                 }
-                .listRowBackground(Color(red: 0.98, green: 0.97, blue: 0.95))
+                .listRowBackground(card)
 
                 Section {
-                    HStack {
-                        Text("Version")
-                            .foregroundStyle(Color(red: 0.45, green: 0.35, blue: 0.25))
-                        Spacer()
+                    LabeledContent {
                         Text(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0")
-                            .foregroundStyle(Color(red: 0.60, green: 0.50, blue: 0.40))
+                            .foregroundStyle(Paper.inkSoft)
+                    } label: {
+                        Text("Version").foregroundStyle(Paper.ink)
                     }
                 }
-                .listRowBackground(Color(red: 0.98, green: 0.97, blue: 0.95))
+                .listRowBackground(card)
             }
             .scrollContentBackground(.hidden)
+            .tint(Paper.leaf)
+            .frame(maxWidth: 640)
+            // Everything on the list stands off the wall together.
+            .shadow(color: Paper.shade.opacity(0.26), radius: 4, x: 3, y: 4)
         }
         .navigationTitle("Settings")
-        .navigationBarTitleDisplayMode(.large)
-        .font(.system(.body, design: .rounded))
+        .toolbar(.hidden, for: .navigationBar)   // the title is cut from card instead
+        .font(Paper.text(.body))
         .offerCodeRedemption(isPresented: $showRedeemSheet) { _ in
             // The Transaction.updates listener flips hasFullAccess on success;
             // sync entitlements anyway in case the sheet finished before the update landed.
             Task { await store.refreshEntitlements() }
         }
+    }
+
+    private var title: some View {
+        HStack(alignment: .bottom) {
+            PaperTitle("Settings")
+            Spacer(minLength: 8)
+            Image("hill_cat_nap").resizable().scaledToFit().frame(width: 92)
+                .accessibilityHidden(true)
+        }
+        .textCase(nil)
+    }
+
+    private var card: some View { Paper.cream.overlay { PaperFibre() } }
+
+    private func row(_ text: String, _ icon: String) -> some View {
+        Label {
+            Text(text).foregroundStyle(Paper.ink)
+        } icon: {
+            Image(systemName: icon).foregroundStyle(Paper.leafDeep)
+        }
+    }
+
+    private func header(_ text: String) -> some View {
+        Text(text).font(Paper.label(.subheadline)).foregroundStyle(Paper.ink).textCase(nil)
+    }
+
+    private func footer(_ text: String) -> some View {
+        Text(text).font(Paper.text(.footnote)).foregroundStyle(Paper.ink)
     }
 }
 
