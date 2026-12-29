@@ -8,6 +8,20 @@ struct ContentView: View {
     @State private var showLaunch = true
     @Bindable private var navigation = AppNavigation.shared
 
+    #if DEBUG
+    /// v3 prototype switch (Settings → Prototype). Release builds always show the real garden.
+    @AppStorage("showHillsidePrototype") private var showHillside = true
+    #endif
+
+    @ViewBuilder
+    private var gardenTab: some View {
+        #if DEBUG
+        if showHillside { HillsideView() } else { GardenView(playerData: playerData) }
+        #else
+        GardenView(playerData: playerData)
+        #endif
+    }
+
     var body: some View {
         ZStack {
             TabView(selection: $navigation.selectedTab) {
@@ -17,7 +31,7 @@ struct ContentView: View {
                     }
                     .tag(AppNavigation.Tab.home.rawValue)
 
-                GardenView(playerData: playerData)
+                gardenTab
                     .tabItem {
                         Label("Garden", systemImage: "tree.fill")
                     }
