@@ -7,12 +7,18 @@ struct OnboardingView: View {
     @State private var page = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    @Environment(\.dynamicTypeSize) private var typeSize
+
     private let pageCount = 4
     private var isLast: Bool { page == pageCount - 1 }
 
     var body: some View {
         GeometryReader { g in
-            pages.environment(\.isShortScreen, g.size.height < 700)
+            // An iPad has room for both the pictures and the largest words.
+            let isTight = typeSize.isAccessibilitySize && g.size.height < 1000
+            pages.environment(\.isShortScreen, g.size.height < 700 || isTight)
+                .environment(\.isWordy, isTight && (typeSize >= .accessibility2 || g.size.height < 700))
+                .environment(\.isSmallPhone, g.size.height < 700)
         }
         .background { PaperWall() }
     }
@@ -36,6 +42,7 @@ struct OnboardingView: View {
             Spacer()
             Button("Skip", action: onDismiss)
                 .font(Paper.label(.subheadline))
+                .dynamicTypeSize(...Paper.largestLettering)
                 .foregroundStyle(Paper.ink)
                 .padding(.horizontal, 20)
                 .frame(minHeight: 44)
@@ -85,6 +92,9 @@ struct OnboardingView: View {
 extension EnvironmentValues {
     /// A phone like the SE, where the pictures shrink so that the words fit under them.
     @Entry fileprivate var isShortScreen = false
+    /// Text so large that the pictures keep only what the words can't say.
+    @Entry fileprivate var isWordy = false
+    @Entry fileprivate var isSmallPhone = false
 }
 
 /// A heading, a picture and some words. Scrolls when large text makes it taller than the screen.
@@ -166,9 +176,11 @@ private struct StoryActor: View {
 
 private struct FeudPage: View {
     @Environment(\.isShortScreen) private var isShort
+    @Environment(\.isWordy) private var isWordy
     private var scale: CGFloat { isShort ? 0.25 : 0.34 }
     var body: some View {
         StoryPage(title: "These flowers can't\nstand each other") {
+            // With very large text they stand on the rules instead of the board.
             VStack(spacing: -5) {
                 HStack(alignment: .bottom, spacing: 0) {
                     StoryActor(species: .marigold, mood: .lookRight, scale: scale)
@@ -176,16 +188,22 @@ private struct FeudPage: View {
                     StoryActor(species: .daisy, mood: .delighted, scale: scale)
                 }
                 .zIndex(1)
-                LessonBoard(flowers: Set(Lesson.solution), wrong: Lesson.tooClose)
-                    .frame(maxWidth: isShort ? 160 : 208)
-                    .accessibilityElement()
-                    .accessibilityLabel("A finished board. Four flowers, each with its own row, column and color. A fifth square is crossed out in red because it touches two of them.")
+                if isWordy { rules } else {
+                    LessonBoard(flowers: Set(Lesson.solution), wrong: Lesson.tooClose)
+                        .frame(maxWidth: isShort ? 160 : 208)
+                        .accessibilityElement()
+                        .accessibilityLabel("A finished board. Four flowers, each with its own row, column and color. A fifth square is crossed out in red because it touches two of them.")
+                }
             }
-            RuleCard {
-                RuleRow(icon: "square.grid.2x2.fill", text: "So give each one its **own color**")
-                RuleRow(icon: "arrow.left.and.right", text: "Its **own row** and its **own column**")
-                RuleRow(icon: "arrow.up.left.and.arrow.down.right", text: "And **no two touching**, not even diagonally")
-            }
+            if !isWordy { rules }
+        }
+    }
+
+    private var rules: some View {
+        RuleCard {
+            RuleRow(icon: "square.grid.2x2.fill", text: "So give each one its **own color**")
+            RuleRow(icon: "arrow.left.and.right", text: "Its **own row** and its **own column**")
+            RuleRow(icon: "arrow.up.left.and.arrow.down.right", text: "And **no two touching**, not even diagonally")
         }
     }
 }
@@ -198,6 +216,8 @@ private struct DeductionPage: View {
     let isShowing: Bool
 
     @Environment(\.isShortScreen) private var isShort
+    @Environment(\.isWordy) private var isWordy
+    @Environment(\.isSmallPhone) private var isSmallPhone
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var flowers: Set<Lesson.Cell> = []
     @State private var ruledOut: Set<Lesson.Cell> = []
@@ -210,10 +230,12 @@ private struct DeductionPage: View {
     var body: some View {
         StoryPage(title: "You never\nhave to guess") {
             VStack(spacing: -5) {
-                StoryActor(species: .cornflower, mood: flowers.count == 4 ? .delighted : .content, scale: isShort ? 0.25 : 0.34)
-                    .zIndex(1)
+                if !isWordy {
+                    StoryActor(species: .cornflower, mood: flowers.count == 4 ? .delighted : .content, scale: isShort ? 0.25 : 0.34)
+                        .zIndex(1)
+                }
                 LessonBoard(flowers: flowers, marks: ruledOut, forced: forced, planted: planted)
-                    .frame(maxWidth: isShort ? 220 : 290)
+                    .frame(maxWidth: isWordy ? (isSmallPhone ? 136 : 180) : isShort ? 220 : 290)
             }
             .accessibilityElement()
             .accessibilityLabel("A worked example. One flower rules out its row, its column and every square it would touch. That leaves a single square for the next flower, and so on until the board is solved.")
@@ -222,6 +244,7 @@ private struct DeductionPage: View {
                 .hidden()
                 .overlay { Text(caption) }
                 .font(Paper.label(.body))
+                .dynamicTypeSize(...(isSmallPhone ? DynamicTypeSize.accessibility1 : .accessibility3))   // it has to be read alongside the board
                 .foregroundStyle(Paper.ink)
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: .infinity)
@@ -288,6 +311,7 @@ private struct DeductionPage: View {
 private struct ControlsPage: View {
     let isShowing: Bool
 
+    @Environment(\.isShortScreen) private var isShort
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var flowers: Set<Lesson.Cell> = []
     @State private var marks: Set<Lesson.Cell> = []
@@ -302,11 +326,11 @@ private struct ControlsPage: View {
     private static let dragged = (0...2).map { Lesson.Cell(row: 1, col: $0) }
 
     var body: some View {
-        StoryPage(title: "Tap, double-tap,\ndrag") {
+        StoryPage(title: "Tap, double\u{2011}tap,\ndrag") {
             LessonBoard(rows: 0..<2, flowers: flowers, marks: marks, planted: planted) { size in
                 fingertip(size)
             }
-            .frame(maxWidth: 330)
+            .frame(maxWidth: isShort ? 240 : 330)
             .accessibilityHidden(true)
             .padding(.vertical, 8)
             RuleCard(seed: 5) {

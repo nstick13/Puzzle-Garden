@@ -7,7 +7,10 @@ struct PaywallView: View {
     private let store = StoreManager.shared
     @State private var isRestoring = false
     @State private var showRedeemSheet = false
-    @ScaledMetric private var iconWidth: CGFloat = 28
+    @ScaledMetric private var scaledIcon: CGFloat = 28
+    private var iconWidth: CGFloat { min(scaledIcon, 52) }
+    @Environment(\.dynamicTypeSize) private var typeSize
+    private var pictureScale: CGFloat { typeSize.isAccessibilitySize ? 0.4 : 0.52 }
 
     var body: some View {
         ZStack {
@@ -22,6 +25,7 @@ struct PaywallView: View {
                         dailyNote
                         purchase
                     }
+                    .dynamicTypeSize(...DynamicTypeSize.accessibility3)   // or its longer words split
                     .padding(20)
                     .paperCard(lift: 1.5)
                 }
@@ -61,8 +65,8 @@ struct PaywallView: View {
         .background(alignment: .bottom) { HillBlooms(species: .marigold, blooms: 8, golden: 1) }
         .frame(width: 560, height: 380, alignment: .bottom)
         .shadow(color: Paper.shade.opacity(0.28), radius: 6, x: 8, y: 6)
-        .scaleEffect(0.52)
-        .frame(width: 291, height: 198)
+        .scaleEffect(pictureScale)
+        .frame(width: 560 * pictureScale, height: 380 * pictureScale)
         .accessibilityHidden(true)
     }
 

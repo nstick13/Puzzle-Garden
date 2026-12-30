@@ -25,6 +25,7 @@ struct GameView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.requestReview) private var requestReview
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var typeSize
     private let store = StoreManager.shared
 
     let isDaily: Bool
@@ -104,14 +105,16 @@ struct GameView: View {
             HStack(spacing: 8) {
                 PaperFace(game.species, game.isSolved ? .delighted : .content).frame(width: 38, height: 38)
                 VStack(alignment: .leading, spacing: 0) {
-                    Text(isDaily ? "Today, for \(game.species.name)" : "For \(game.species.name)")
-                        .font(Paper.label(.subheadline)).lineLimit(1).minimumScaleFactor(0.7)
+                    Text(playingFor)
+                        .font(Paper.label(.subheadline)).lineLimit(1).minimumScaleFactor(0.5)
+                        .accessibilityLabel(isDaily ? "Today, for \(game.species.name)" : "For \(game.species.name)")
                     Text(timeString).font(Paper.text(.footnote)).monospacedDigit().foregroundStyle(Paper.inkSoft)
                         .accessibilityLabel("Time \(timeString)")
                 }
                 .foregroundStyle(Paper.ink)
                 Spacer(minLength: 0)
             }
+            .dynamicTypeSize(...Paper.largestLettering)
             .padding(.horizontal, 10).padding(.vertical, 5)
             .paperCard(corner: 16, seed: 4, lift: 0.6)
             .accessibilityElement(children: .combine)
@@ -136,12 +139,22 @@ struct GameView: View {
         }
     }
 
+    /// Just the name when text is large, so it isn't cut short.
+    private var playingFor: String {
+        let name = game.species.name
+        return typeSize.isAccessibilitySize ? name : isDaily ? "Today, for \(name)" : "For \(name)"
+    }
+
+    /// The board needs the room, so large text gets the rule in fewer words. Never cut short.
     private var rulesBar: some View {
         VStack(spacing: 4) {
             Text("One in every row, column and color.")
-            Text("They can't stand each other, so none may touch, not even diagonally.")
+            Text(typeSize.isAccessibilitySize ? "None may touch, even diagonally."
+                                              : "They can't stand each other, so none may touch, not even diagonally.")
         }
         .font(Paper.text(.footnote))
+        .fixedSize(horizontal: false, vertical: true)
+        .dynamicTypeSize(...DynamicTypeSize.accessibility3)
         .foregroundStyle(Paper.ink)
         .multilineTextAlignment(.center)
         .frame(maxWidth: .infinity)

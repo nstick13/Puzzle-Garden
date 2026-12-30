@@ -186,6 +186,7 @@ struct HomeFreePlayCard: View {
             .font(Paper.label())
             .foregroundStyle(Paper.ink)
             .fixedSize()
+            .dynamicTypeSize(...Paper.largestLettering)
             .padding(.horizontal, 14)
             .frame(minHeight: 46)
             .paperCard(Paper.creamDeep, corner: 16, seed: 9, lift: 0.4)

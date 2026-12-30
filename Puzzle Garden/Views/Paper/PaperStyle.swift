@@ -12,6 +12,10 @@ import SwiftUI
 // Light always comes from the upper left, so shadows always fall down and to the right.
 
 enum Paper {
+    /// Reading text grows as far as the iOS setting goes. Titles, buttons and tags are big to begin
+    /// with, so they stop here: beyond it words split in half and there's no room for what they name.
+    static let largestLettering = DynamicTypeSize.accessibility2
+
     // Card colours
     static let cream      = Color(red: 0.992, green: 0.955, blue: 0.880)
     static let creamDeep  = Color(red: 0.953, green: 0.886, blue: 0.773)
@@ -117,6 +121,7 @@ struct PaperButtonStyle: ButtonStyle {
     enum Kind { case primary, secondary, quiet }
     var kind: Kind = .primary
     var wide = true
+    var tight = false
     var seed = 3
     @Environment(\.isEnabled) private var isEnabled
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -127,7 +132,8 @@ struct PaperButtonStyle: ButtonStyle {
             .font(kind == .primary ? Paper.label(.title3) : Paper.label(.headline))
             .foregroundStyle(kind == .primary ? Paper.cream : Paper.ink)
             .multilineTextAlignment(.center)
-            .padding(.horizontal, 18)
+            .dynamicTypeSize(...Paper.largestLettering)
+            .padding(.horizontal, tight ? 12 : 18)
             .padding(.vertical, kind == .primary ? 15 : 11)
             .frame(maxWidth: wide ? .infinity : nil, minHeight: 44)
             .paperCard(kind == .primary ? Paper.leafDeep : kind == .secondary ? Paper.cream : Paper.creamDeep,
@@ -140,8 +146,8 @@ struct PaperButtonStyle: ButtonStyle {
 }
 
 extension ButtonStyle where Self == PaperButtonStyle {
-    static func paper(_ kind: PaperButtonStyle.Kind = .primary, wide: Bool = true, seed: Int = 3) -> PaperButtonStyle {
-        PaperButtonStyle(kind: kind, wide: wide, seed: seed)
+    static func paper(_ kind: PaperButtonStyle.Kind = .primary, wide: Bool = true, tight: Bool = false, seed: Int = 3) -> PaperButtonStyle {
+        PaperButtonStyle(kind: kind, wide: wide, tight: tight, seed: seed)
     }
 }
 
@@ -165,14 +171,16 @@ struct PaperTitle: View {
     let text: String
     var style: Font.TextStyle = .largeTitle
     var color: Color = Paper.leafDeep
-    init(_ text: String, style: Font.TextStyle = .largeTitle, color: Color = Paper.leafDeep) {
-        self.text = text; self.style = style; self.color = color
+    var alignment: TextAlignment = .center
+    init(_ text: String, style: Font.TextStyle = .largeTitle, color: Color = Paper.leafDeep, alignment: TextAlignment = .center) {
+        self.text = text; self.style = style; self.color = color; self.alignment = alignment
     }
     var body: some View {
         Text(text)
             .font(Paper.title(style))
             .foregroundStyle(color)
-            .multilineTextAlignment(.center)
+            .multilineTextAlignment(alignment)
+            .dynamicTypeSize(...Paper.largestLettering)
             .shadow(color: .white.opacity(0.5), radius: 0, x: -0.6, y: -0.8)
             .shadow(color: Paper.shade.opacity(0.35), radius: 1.5, x: 1.8, y: 2.4)
             .accessibilityLabel(text.replacingOccurrences(of: "\n", with: " "))
@@ -203,6 +211,7 @@ struct PaperTag: View {
             Text(text).fixedSize(horizontal: false, vertical: true)
         }
         .font(Paper.label(.subheadline))
+        .dynamicTypeSize(...Paper.largestLettering)
         .foregroundStyle(Paper.ink)
         .padding(.horizontal, 14).padding(.vertical, 8)
         .paperCard(color, corner: 12, seed: text.count, lift: 0.4)

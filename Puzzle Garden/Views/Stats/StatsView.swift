@@ -134,6 +134,7 @@ struct StatsView: View {
             Image(systemName: icon).font(.system(.footnote)).foregroundStyle(Paper.leaf).accessibilityHidden(true)
             Text("\(n)").font(Paper.label()).foregroundStyle(Paper.ink)
             Text(label).font(Paper.text(.subheadline)).foregroundStyle(Paper.inkSoft)
+                .dynamicTypeSize(...DynamicTypeSize.accessibility3)   // or "without" splits on a small phone
         }
         .accessibilityElement(children: .combine)
     }

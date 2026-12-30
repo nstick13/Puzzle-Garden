@@ -12,8 +12,13 @@ struct HillCard: View {
     private var store: StoreManager { .shared }
 
     var body: some View {
-        Group { if hill.isHere(species) { resident } else { sprout } }
-            .padding(18)
+        // Scrolls only when the largest text makes it taller than the screen.
+        ViewThatFits(in: .vertical) {
+            words
+            ScrollView { words }
+        }
+            // It floats over the garden, and the flower should still be in sight.
+            .dynamicTypeSize(...DynamicTypeSize.accessibility3)
             .paperCard(lift: 1.6)
             .overlay(alignment: .topTrailing) {
                 Button(action: close) {
@@ -22,6 +27,12 @@ struct HillCard: View {
                 }
                 .accessibilityLabel("Close")
             }
+    }
+
+    private var words: some View {
+        Group { if hill.isHere(species) { resident } else { sprout } }
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(18)
     }
 
     private var resident: some View {
@@ -40,6 +51,7 @@ struct HillCard: View {
             if !store.hasFullAccess, store.canStartFreePlay {
                 Text("\(store.freePlaysRemaining) free \(store.freePlaysRemaining == 1 ? "puzzle" : "puzzles") left")
                     .font(Paper.text(.footnote)).foregroundStyle(Paper.inkSoft)
+                    .multilineTextAlignment(.center)
                     .frame(maxWidth: .infinity)
             }
         }
@@ -107,6 +119,7 @@ struct PaperSizeMenu: View {
             .font(Paper.label())
             .foregroundStyle(Paper.ink)
             .fixedSize()
+            .dynamicTypeSize(...Paper.largestLettering)
             .padding(.horizontal, 14).padding(.vertical, 15)
             .paperCard(Paper.creamDeep, corner: 16, seed: 9, lift: 0.4)
         }

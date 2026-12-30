@@ -46,6 +46,12 @@ struct HillsideView: View {
                 }
                 .padding(.bottom, 12)
             }
+            #if DEBUG
+            // Out of the way of the real buttons, and hidden for App Store screenshots.
+            .overlay(alignment: .topTrailing) {
+                if !UserDefaults.standard.bool(forKey: "hideTestMenu"), chosen == nil { testMenu.padding(.trailing, 12) }
+            }
+            #endif
         }
         .task(id: isWatching) { if isWatching { await arrive() } }
         .sensoryFeedback(.selection, trigger: chosen)
@@ -98,7 +104,12 @@ struct HillsideView: View {
 
     private func choose(_ s: HillSpecies) {
         withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) { chosen = s }
-        camera.visit(CGPoint(x: s.eyeLine.x, y: s.eyeLine.y + 130), room: 260)
+        look(at: s, over: 260)
+    }
+
+    /// Brings a flower's face into view above its card. Large text makes a taller card.
+    private func look(at s: HillSpecies, over card: CGFloat) {
+        camera.visit(s.eyeLine, above: card)
     }
 
     private func closeCard() {
@@ -109,6 +120,7 @@ struct HillsideView: View {
     private func card(_ s: HillSpecies) -> some View {
         HillCard(species: s, hill: garden.shown, dailySolved: playerData.isDailySolved(), close: closeCard)
             .id(s)
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { if abs($0 - 260) > 20 { look(at: s, over: $0) } }
             .padding(.horizontal, 16)
             .frame(maxWidth: 480)
             .transition(.move(edge: .bottom).combined(with: .opacity))
@@ -116,24 +128,39 @@ struct HillsideView: View {
 
     // MARK: Controls
 
+    /// These float over the garden, so they stay on one line for as long as they can: first the icon
+    /// goes, then the letters stop growing. Touch and hold shows them larger, as on the tab bar.
     private var controls: some View {
-        HStack(spacing: 12) {
-            Button {
-                HapticsManager.shared.hapticDigMark()
-                if camera.isFar { camera.visit(playerData.hill.dailySpecies.eyeLine) } else { camera.showAll() }
-            } label: {
-                Label(camera.isFar ? "Come closer" : "Whole hill",
-                      systemImage: camera.isFar ? "plus.magnifyingglass" : "mountain.2.fill")
-                    .fixedSize()   // or it keeps its old width when the words change, and truncates
-            }
-            .buttonStyle(.paper(.secondary, wide: false))
-            Button("Who's who") { showWhosWho = true }
-                .buttonStyle(.paper(.secondary, wide: false, seed: 14))
-            #if DEBUG
-            // Hidden for App Store screenshots.
-            if !UserDefaults.standard.bool(forKey: "hideTestMenu") { testMenu }
-            #endif
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 12) { controlButtons(icon: true) }
+            HStack(spacing: 10) { controlButtons(icon: false) }
+            HStack(spacing: 10) { controlButtons(icon: false) }.dynamicTypeSize(...DynamicTypeSize.xxLarge)
+            VStack(spacing: 8) { controlButtons(icon: false) }.dynamicTypeSize(...DynamicTypeSize.xxLarge)
         }
+        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+        .padding(.horizontal, 12)
+    }
+
+    @ViewBuilder private func controlButtons(icon: Bool) -> some View {
+        Button {
+            HapticsManager.shared.hapticDigMark()
+            if camera.isFar { camera.visit(playerData.hill.dailySpecies.eyeLine) } else { camera.showAll() }
+        } label: {
+            // Both names take up room, so the row never shifts when they swap.
+            ZStack {
+                zoomLabel("Come closer", "plus.magnifyingglass", icon: icon).opacity(camera.isFar ? 1 : 0).accessibilityHidden(!camera.isFar)
+                zoomLabel("Whole hill", "mountain.2.fill", icon: icon).opacity(camera.isFar ? 0 : 1).accessibilityHidden(camera.isFar)
+            }
+        }
+        .buttonStyle(.paper(.secondary, wide: false, tight: !icon))
+        .accessibilityShowsLargeContentViewer { Label(camera.isFar ? "Come closer" : "Whole hill", systemImage: camera.isFar ? "plus.magnifyingglass" : "mountain.2.fill") }
+        Button { showWhosWho = true } label: { Text("Who's who").fixedSize() }
+            .buttonStyle(.paper(.secondary, wide: false, tight: !icon, seed: 14))
+            .accessibilityShowsLargeContentViewer { Label("Who's who", systemImage: "face.smiling") }
+    }
+
+    @ViewBuilder private func zoomLabel(_ text: String, _ symbol: String, icon: Bool) -> some View {
+        if icon { Label(text, systemImage: symbol).fixedSize() } else { Text(text).fixedSize() }
     }
 
     #if DEBUG
@@ -150,9 +177,9 @@ struct HillsideView: View {
                 ForEach(HillGarden.Clock.allCases, id: \.self) { Text($0.rawValue).tag($0) }
             }
         } label: {
-            Text("Test").font(Paper.label()).foregroundStyle(Paper.ink)
-                .padding(.horizontal, 16).frame(minHeight: 44).paperCard(Paper.creamDeep, corner: 16, seed: 8)
+            PaperIcon(systemName: "hammer.fill")
         }
+        .accessibilityLabel("Test")
     }
 
     private func pretend(_ h: HillProgress) {
@@ -357,6 +384,13 @@ final class HillCamera {
     /// `room` keeps that much of the bottom clear, for a card.
     func visit(_ p: CGPoint, room: CGFloat = 0) { scroll?.cardRoom = room; scroll?.visit(p) }
 
+    /// Puts a face just above a card of this height, leaving sight of the patch around it.
+    func visit(_ face: CGPoint, above card: CGFloat) {
+        guard let scroll else { return }
+        let eye = max(scroll.margins.top + 40, scroll.bounds.height - card - 95 - 155)
+        visit(CGPoint(x: face.x, y: face.y + (scroll.bounds.height / 2 - eye) / scroll.closeUp), room: card)
+    }
+
     func giveBackRoom() {
         UIView.animate(withDuration: UIAccessibility.isReduceMotionEnabled ? 0 : 0.3) { self.scroll?.cardRoom = 0 }
     }
@@ -368,7 +402,7 @@ final class HillScrollView: UIScrollView {
     var cardRoom: CGFloat = 0 { didSet { if cardRoom != oldValue { centre() } } }
     private var fitted = CGSize.zero
     /// Points per canvas unit when up close.
-    private var closeUp: CGFloat { min(bounds.width / 402, 1.8) * 0.56 }
+    fileprivate var closeUp: CGFloat { min(bounds.width / 402, 1.8) * 0.56 }
 
     override func layoutSubviews() {
         super.layoutSubviews()

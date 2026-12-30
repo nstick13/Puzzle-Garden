@@ -14,7 +14,10 @@ struct WinView: View {
     let leave: () -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var typeSize
     private var store: StoreManager { .shared }
+    /// Large text needs the room more than the picture does.
+    private var pictureScale: CGFloat { typeSize.isAccessibilitySize ? 0.48 : 0.66 }
     private var species: HillSpecies { game.species }
     private var outcome: HillProgress.Outcome? { playerData.lastOutcome }
 
@@ -27,6 +30,7 @@ struct WinView: View {
                     portrait
                     VStack(spacing: 14) {
                         Text(headline)
+                            .dynamicTypeSize(...Paper.largestLettering)
                             .font(Paper.title(.title)).foregroundStyle(Paper.leafDeep)
                             .multilineTextAlignment(.center)
                             .fixedSize(horizontal: false, vertical: true)
@@ -57,8 +61,8 @@ struct WinView: View {
         .background(alignment: .bottom) { HillBlooms(species: species, blooms: min(patch.blooms, 6), golden: patch.golden) }
         .frame(width: 560, height: 400, alignment: .bottom)
         .shadow(color: Paper.shade.opacity(0.28), radius: 6, x: 8, y: 6)
-        .scaleEffect(0.66)
-        .frame(width: 330, height: 262)
+        .scaleEffect(pictureScale)
+        .frame(width: 500 * pictureScale, height: 397 * pictureScale)
         .accessibilityHidden(true)
     }
 
@@ -90,11 +94,20 @@ struct WinView: View {
         }
     }
 
+    /// Stacked when the words don't fit next to each other.
+    private func sideBySide<Pair: View>(@ViewBuilder _ pair: () -> Pair) -> some View {
+        let pair = pair()
+        return ViewThatFits(in: .horizontal) {
+            HStack(spacing: 10) { pair }
+            VStack(spacing: 10) { pair }
+        }
+    }
+
     private var buttons: some View {
         VStack(spacing: 12) {
             Button(outcome == nil ? "See the garden" : "Watch it grow", action: watchItGrow).buttonStyle(.paper())
             if !isDaily {
-                HStack(spacing: 10) {
+                sideBySide {
                     Button(action: next) {
                         if isLoadingNext { ProgressView().tint(Paper.ink) }
                         else { Text(store.canStartFreePlay ? "Next puzzle" : "Unlock Free Play") }
@@ -104,9 +117,9 @@ struct WinView: View {
                     PaperSizeMenu(size: $nextSize)
                 }
             }
-            HStack(spacing: 10) {
+            sideBySide {
                 Button("Done", action: leave).buttonStyle(.paper(.quiet, seed: 11))
-                Button(action: share) { Label("Share", systemImage: "square.and.arrow.up") }
+                Button(action: share) { Label("Share", systemImage: "square.and.arrow.up").fixedSize() }
                     .buttonStyle(.paper(.quiet, seed: 12))
                     .disabled(!canShare)
             }

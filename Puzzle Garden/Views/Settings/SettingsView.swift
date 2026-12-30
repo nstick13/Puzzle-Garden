@@ -9,6 +9,7 @@ struct SettingsView: View {
 
     private let store = StoreManager.shared
     @State private var showRedeemSheet = false
+    @ScaledMetric private var iconWidth: CGFloat = 26
 
     var body: some View {
         ZStack {
@@ -90,11 +91,12 @@ struct SettingsView: View {
     private var card: some View { Paper.cream.overlay { PaperFibre() } }
 
     private func row(_ text: String, _ icon: String) -> some View {
-        Label {
+        // Not a Label: with large text a list wraps its second line under the icon.
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
+            Image(systemName: icon).foregroundStyle(Paper.leafDeep).frame(width: iconWidth).accessibilityHidden(true)
             Text(text).foregroundStyle(Paper.ink)
-        } icon: {
-            Image(systemName: icon).foregroundStyle(Paper.leafDeep)
         }
+        .dynamicTypeSize(...DynamicTypeSize.accessibility3)   // room for the switch beside it
     }
 
     private func header(_ text: String) -> some View {

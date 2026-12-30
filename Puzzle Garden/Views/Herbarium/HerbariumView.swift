@@ -42,8 +42,8 @@ struct HerbariumView: View {
     private var header: some View {
         VStack(alignment: .leading, spacing: 14) {
             // Clear of the Done button, which stays put while this scrolls.
-            PaperTitle("Who lives here")
-                .padding(.top, typeSize.isAccessibilitySize ? 64 : 0)
+            PaperTitle("Who lives here", alignment: .leading)
+                .padding(.top, typeSize.isAccessibilitySize ? 60 : 0)
                 .padding(.trailing, typeSize.isAccessibilitySize ? 0 : 92)
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 10) { tallies }
@@ -87,6 +87,7 @@ struct HerbariumView: View {
             Spacer(minLength: 12)
             if let note { Text(note).font(Paper.label(.subheadline)).foregroundStyle(Paper.ink) }
         }
+        .dynamicTypeSize(...Paper.largestLettering)
         .padding(.horizontal, 4)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(note.map { "\(area.name), \($0) met" } ?? area.name)
