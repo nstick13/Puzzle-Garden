@@ -93,6 +93,18 @@ def visitors():
         k = 260 / max(im.size)
         save(im.resize((round(im.width * k), round(im.height * k)), Image.LANCZOS), f"hill_visitor_{name}")
 
+def butterfly():
+    """Settles on every patch in full bloom. Body and one wing apart, so the wings can flap."""
+    a = np.array(load("butterfly", SRC.parent / "visitors")); y, x = np.mgrid[0:a.shape[0], 0:a.shape[1]]
+    body = (np.hypot(x - 510, y - 336) < 92) | ((y > 400) & (abs(x - 509) < 47)) | ((y < 262) & (abs(x - 511) < 206) & (a[..., :3].max(-1) < 165))
+    body &= a[..., 3] > 8
+    b, w = a.copy(), a.copy(); b[~body] = 0; w[(x > 509) | (ndimage.binary_dilation(body, iterations=2))] = 0
+    lab, _ = ndimage.label(b[..., 3] > 60); b[lab != lab[600, 509]] = 0
+    lab, n = ndimage.label(w[..., 3] > 60); sizes = ndimage.sum(np.ones_like(lab), lab, range(1, n + 1))
+    w[~np.isin(lab, [i + 1 for i, v in enumerate(sizes) if v > 20000])] = 0
+    for name, im in (("body", b), ("wing", w)):   # both keep the full canvas, so they line up
+        save(Image.fromarray(im).resize((220, 220), Image.LANCZOS), f"hill_butterfly_{name}")
+
 def golden():
     """A gold-paper copy of every small plant: petals and fruit turn gold, greenery stays green."""
     for f in sorted(DST.glob("hill_mini_*.imageset/*.png")):
@@ -140,4 +152,4 @@ def leaves():
 
 DST.mkdir(parents=True, exist_ok=True)
 (DST / "Contents.json").write_text(json.dumps({"info": {"author": "xcode", "version": 1}}, indent=2))
-heads(); pieces(); parts(); visitors(); golden(); paper(); leaves()
+heads(); pieces(); parts(); visitors(); butterfly(); golden(); paper(); leaves()

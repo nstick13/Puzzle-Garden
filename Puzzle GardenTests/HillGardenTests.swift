@@ -47,6 +47,47 @@ struct HillGardenTests {
         #expect(days < 150)
     }
 
+    /// The cards promise things ("Three more wins and..."), so every promise has to come true on time.
+    @Test func whatTheCardsPromiseHappensExactlyThen() {
+        var rng = SystemRandomNumberGenerator(), seen = Set<String>()
+        for _ in 0..<60 {
+            var h = HillProgress()
+            for _ in 0..<170 {
+                let s = h.residents.randomElement(using: &rng)!
+                switch h.next(for: s) {
+                case .newcomer(let wins):
+                    seen.insert("newcomer")
+                    let after = play(h, for: s, times: wins)
+                    #expect(after.outcomes.dropLast().allSatisfy { $0.alsoArrived == nil && !$0.filled })
+                    #expect(after.outcomes.last?.alsoArrived != nil)
+                case .opens(let area, let wins):
+                    seen.insert("opens")
+                    let after = play(h, for: s, times: wins)
+                    #expect(after.outcomes.dropLast().allSatisfy { $0.opened == nil })
+                    #expect(after.outcomes.last?.opened == area)
+                case .fullBloom(let wins):
+                    seen.insert("fullBloom")
+                    let after = play(h, for: s, times: wins)
+                    #expect(after.outcomes.dropLast().allSatisfy { !$0.filled } && after.outcomes.last?.filled == true)
+                case .help(let other):
+                    seen.insert("help")
+                    #expect(h.patch(s).isFull && h.isHere(other) && !h.patch(other).isFull)
+                case .golden, .allGolden:
+                    seen.insert("golden")
+                    #expect(h.residents.allSatisfy { h.patch($0).isFull })
+                }
+                _ = h.win(for: Bool.random(using: &rng) ? h.dailySpecies : s)
+            }
+        }
+        #expect(seen == ["newcomer", "opens", "fullBloom", "help", "golden"])
+    }
+
+    private func play(_ hill: HillProgress, for s: HillSpecies, times: Int) -> (hill: HillProgress, outcomes: [HillProgress.Outcome]) {
+        var h = hill
+        let outcomes = (0..<times).map { _ in h.win(for: s) }
+        return (h, outcomes)
+    }
+
     @Test func personalBestTurnsOneBloomGolden() {
         var h = HillProgress()
         #expect(h.win(for: .marigold, personalBest: true).turnedGolden)

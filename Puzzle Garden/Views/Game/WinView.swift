@@ -74,10 +74,12 @@ struct WinView: View {
         guard let o = outcome else { return "Everyone's had their water for today. A new puzzle comes tomorrow." }
         var lines: [String] = []
         if o.newBlooms > 0 { lines.append(o.newBlooms == 1 ? "One new bloom." : "\(o.newBlooms) new blooms.") }
-        else if !o.turnedGolden { lines.append("The patch is already in full bloom.") }
         if o.turnedGolden { lines.append("Your best time turned one golden.") }
+        if o.filled { lines.append("That's full bloom, and a butterfly has noticed.") }
         if let a = o.opened { lines.append("The \(a.name) is coming into color.") }
         if o.alsoArrived != nil { lines.append("And someone new has turned up.") }
+        // Nothing bigger happened, so say what's coming.
+        if !o.filled, o.opened == nil, o.alsoArrived == nil { lines.append(playerData.hill.next(for: species).line) }
         return lines.joined(separator: " ")
     }
 

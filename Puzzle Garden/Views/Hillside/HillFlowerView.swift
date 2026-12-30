@@ -83,12 +83,16 @@ struct HillPatchView: View {
         let patch = garden.shown.patch(species)
         ZStack(alignment: .bottom) {
             HillBlooms(species: species, blooms: patch.blooms, golden: patch.golden)
-                .accessibilityHidden(true)   // the character's label counts them
+                .accessibilityHidden(true)   // the character's label says how they're doing
             TimelineView(HillClock.schedule(reduceMotion: reduceMotion)) { ctx in
                 let mood = garden.mood(of: species, date: ctx.date, catSide: catSide(ctx.date))
                 ZStack(alignment: .bottom) {
                     HillCharacter(species: species, mood: mood, t: ctx.date.timeIntervalSinceReferenceDate, reduceMotion: reduceMotion)
                         .shadow(color: Color(red: 0.13, green: 0.10, blue: 0.03).opacity(0.30), radius: 6, x: 8, y: 5)
+                    if patch.isFull {
+                        HillButterfly(species: species, t: ctx.date.timeIntervalSinceReferenceDate,
+                                      resting: garden.away || garden.isNight(at: ctx.date), reduceMotion: reduceMotion)
+                    }
                     drops(ctx.date)
                 }
                 .frame(width: Self.size.width, height: Self.size.height, alignment: .bottom)
@@ -131,7 +135,7 @@ struct HillPatchView: View {
         var parts = [species.name]
         if mood == .sulking { parts.append("sulking") }
         if garden.away || garden.isNight(at: .now) { parts.append("asleep") }
-        if p.blooms > 0 { parts.append("\(p.blooms) blooms") }
+        parts.append(p.status.lowercased())
         if p.golden > 0 { parts.append("\(p.golden) golden") }
         return parts.joined(separator: ", ")
     }

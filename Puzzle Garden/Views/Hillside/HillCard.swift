@@ -36,17 +36,25 @@ struct HillCard: View {
     }
 
     private var resident: some View {
-        let p = hill.patch(species)
+        let next = hill.next(for: species)
+        // A full patch has nothing to gain, so offer whoever has.
+        var suggested = species
+        if case .help(let other) = next { suggested = other }
         return VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 5) {
                 Text(species.name).font(Paper.title(.title2)).foregroundStyle(Paper.ink).accessibilityAddTraits(.isHeader)
                 Text(species.line).font(Paper.text(.body)).foregroundStyle(Paper.inkSoft)
             }
             .padding(.trailing, 36)
-            bloomRow(p)
+            HillNextLine(next: next)
             ViewThatFits(in: .horizontal) {
-                HStack(spacing: 10) { playButton; sizeMenu }
-                VStack(spacing: 10) { playButton; sizeMenu }
+                HStack(spacing: 10) { play(for: suggested); sizeMenu }
+                VStack(spacing: 10) { play(for: suggested); sizeMenu }
+            }
+            if suggested != species, store.canStartFreePlay {
+                Button("Play for \(species.name) anyway") { launcher.play(for: species, size: size) }
+                    .buttonStyle(.paper(.quiet, seed: 12))
+                    .disabled(launcher.isGenerating)
             }
             if !store.hasFullAccess, store.canStartFreePlay {
                 Text("\(store.freePlaysRemaining) free \(store.freePlaysRemaining == 1 ? "puzzle" : "puzzles") left")
@@ -57,24 +65,10 @@ struct HillCard: View {
         }
     }
 
-    private func bloomRow(_ p: HillProgress.Patch) -> some View {
-        HStack(spacing: 3) {
-            ForEach(0..<HillProgress.fullPatch, id: \.self) { i in
-                Circle()
-                    .fill(i < p.golden ? Paper.gold : i < p.blooms ? Paper.leaf : Paper.creamDeep)
-                    .overlay(Circle().stroke(Paper.shade.opacity(0.18), lineWidth: 1))
-                    .frame(maxWidth: 16)
-            }
-        }
-        .frame(height: 16)
-        .accessibilityElement()
-        .accessibilityLabel("\(p.blooms) of \(HillProgress.fullPatch) blooms" + (p.golden > 0 ? ", \(p.golden) golden" : ""))
-    }
-
-    private var playButton: some View {
-        Button { launcher.play(for: species, size: size) } label: {
+    private func play(for s: HillSpecies) -> some View {
+        Button { launcher.play(for: s, size: size) } label: {
             if launcher.isGenerating { ProgressView().tint(Paper.cream) }
-            else if store.canStartFreePlay { Text("Play for \(species.name)") }
+            else if store.canStartFreePlay { Text("Play for \(s.name)") }
             else { Label("Unlock Free Play", systemImage: "lock.open.fill") }
         }
         .buttonStyle(.paper())
@@ -100,6 +94,19 @@ struct HillCard: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// What this flower is working towards, in a few words.
+struct HillNextLine: View {
+    let next: HillNext
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Image(systemName: next.symbol).foregroundStyle(Paper.leafDeep).accessibilityHidden(true)
+            Text(next.line).foregroundStyle(Paper.ink).fixedSize(horizontal: false, vertical: true)
+        }
+        .font(Paper.label(.subheadline))
+        .accessibilityElement(children: .combine)
     }
 }
 

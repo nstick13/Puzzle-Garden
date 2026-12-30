@@ -71,11 +71,10 @@ struct HerbariumPortrait: View {
 
     private var blooms: some View {
         VStack(alignment: .leading, spacing: 8) {
-            BloomRow(patch: patch, size: 16)
-            BloomCount(patch: patch, style: .subheadline)
-            if patch.golden == 0 {
-                Text("Beat a best time while playing for \(species.name) and one bloom turns golden.")
-                    .font(Paper.text(.footnote)).foregroundStyle(Paper.inkSoft)
+            PatchStatus(patch: patch, style: .subheadline)
+            if hill.next(for: species) != .golden || patch.golden == 0 {
+                Text(hill.next(for: species).line)
+                    .font(Paper.text(.subheadline)).foregroundStyle(Paper.inkSoft)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -99,47 +98,28 @@ struct HerbariumPortrait: View {
     }
 }
 
-// MARK: - Counting blooms
+// MARK: - How a patch is doing
 
-/// Thirteen places in a patch: golden, grown, and still to come.
-struct BloomRow: View {
-    let patch: HillProgress.Patch
-    var size: CGFloat = 11
-
-    var body: some View {
-        HStack(spacing: size / 5) {
-            ForEach(0..<HillProgress.fullPatch, id: \.self) { i in
-                Circle()
-                    .fill(i < patch.golden ? Paper.gold : i < patch.blooms ? Paper.leaf : Paper.creamDeep)
-                    .overlay(Circle().stroke(Paper.shade.opacity(0.18), lineWidth: 1))
-                    .frame(maxWidth: size)
-            }
-        }
-        .frame(height: size)
-        .accessibilityHidden(true)
-    }
-}
-
-/// The same in words, so nothing depends on telling the dots apart.
-struct BloomCount: View {
+/// In words, with any golden blooms.
+struct PatchStatus: View {
     let patch: HillProgress.Patch
     let style: Font.TextStyle
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(patch.count)
-            if patch.golden > 0 {
-                HStack(spacing: 4) { Image(systemName: "sparkles").accessibilityHidden(true); Text("\(patch.golden) golden") }
-            }
+        VStack(alignment: .leading, spacing: 3) {
+            row(patch.isFull ? "checkmark.seal.fill" : "leaf.fill", patch.status, patch.isFull ? Paper.leafDeep : Paper.leaf)
+            if patch.golden > 0 { row("sparkles", "\(patch.golden) golden", Paper.ink) }
         }
         .font(Paper.label(style)).foregroundStyle(Paper.ink)
         .fixedSize(horizontal: false, vertical: true)
     }
-}
 
-extension HillProgress.Patch {
-    var count: String { blooms == 0 ? "Just moved in" : "\(blooms) of \(HillProgress.fullPatch) blooms" }
-    var spoken: String { count + (golden > 0 ? ", \(golden) golden." : ".") }
+    private func row(_ symbol: String, _ text: String, _ tint: Color) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 5) {
+            Image(systemName: symbol).foregroundStyle(tint).accessibilityHidden(true)
+            Text(text)
+        }
+    }
 }
 
 #if DEBUG

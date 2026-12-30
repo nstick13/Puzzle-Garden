@@ -117,6 +117,9 @@ struct HerbariumView: View {
         guard area.rawValue == hill.areasOpen, let below = HillArea(rawValue: area.rawValue - 1) else {
             return "Further up the hill. No rush."
         }
+        if let wins = hill.winsToOpenNext?.wins {
+            return wins == 1 ? "One more win in the \(below.name) and the path gets here." : "About \(wins) more wins in the \(below.name) and the path gets here."
+        }
         return "The path gets here once all five have moved into the \(below.name) and settled in."
     }
 
@@ -158,12 +161,9 @@ private struct ResidentCard: View {
                 Text(species.line).font(Paper.text(.footnote)).foregroundStyle(Paper.inkSoft)
             }
             .fixedSize(horizontal: false, vertical: true)
-            // Lines the blooms up along a row of cards.
+            // Lines these up along a row of cards.
             if !wide { Spacer(minLength: 0) }
-            VStack(alignment: .leading, spacing: 6) {
-                BloomRow(patch: patch)
-                BloomCount(patch: patch, style: .caption)
-            }
+            PatchStatus(patch: patch, style: .caption)
         }
         .paperCard(seed: species.number + 20)
         .accessibilityElement(children: .ignore)

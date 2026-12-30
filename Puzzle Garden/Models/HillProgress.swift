@@ -73,6 +73,8 @@ struct HillProgress: Codable, Equatable {
         let species: HillSpecies
         var newBlooms = 0
         var turnedGolden = false
+        /// This win was the one that filled the patch.
+        var filled = false
         /// The flower you played for has only just moved in.
         var isNewcomer = false
         /// Someone else who moved in because of this win.
@@ -89,8 +91,9 @@ struct HillProgress: Codable, Equatable {
         p.blooms += out.newBlooms
         if personalBest, p.golden < p.blooms { p.golden += 1; out.turnedGolden = true }
         patches[s.assetBase] = p
+        out.filled = p.isFull && !wasFull
 
-        if p.isFull, !wasFull, let next = newcomer {
+        if out.filled, let next = newcomer {
             patches[next.assetBase] = Patch()
             out.alsoArrived = next
         }
