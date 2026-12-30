@@ -68,22 +68,23 @@ struct HillsideView: View {
             greeted = true
             if playerData.daysSinceTended >= 3, focus == nil {
                 garden.setAway(true)
-                try? await Task.sleep(for: .seconds(1.6))
+                let stayed = await pause(1.6)
                 garden.setAway(false)
+                guard stayed else { return }
             }
         }
         guard !pretending, new != old || focus != nil else { return }
         chosen = nil
         let grew = focus ?? HillSpecies.allCases.first { new.patch($0) != old.patch($0) }
         // Let the scroll view lay out (first visit) before moving in.
-        try? await Task.sleep(for: .seconds(0.45))
+        // Leaving part way through is fine: nothing has been shown yet, so it plays next time.
+        guard await pause(0.45) else { return }
         if let grew { camera.visit(grew.eyeLine) }
-        try? await Task.sleep(for: .seconds(0.9))
-        if Task.isCancelled { garden.show(playerData.hill); return }
+        guard await pause(0.9) else { return }
 
         // The patch first; anywhere newly opened waits until we step back to look.
         if let grew {
-            let wasDaily = playerData.isDailySolved() && playerData.lastOutcome?.species == grew && GameSession.shared.isDaily
+            let wasDaily = playerData.lastOutcome?.species == grew && GameSession.shared.isDaily
             if wasDaily { garden.waterEveryone() }
             garden.celebrate(grew)
             SoundManager.shared.playFlowerPlaced()
@@ -96,10 +97,17 @@ struct HillsideView: View {
         withAnimation(reduceMotion ? nil : .spring(response: 0.55, dampingFraction: 0.5).delay(1.0)) {
             garden.show(new.with(areasOpen: old.areasOpen))
         }
-        try? await Task.sleep(for: .seconds(3.4))
+        // Gone before the new place opened: have it open already when they're back.
+        guard await pause(3.4) else { garden.show(new); return }
         camera.showAll()
         HapticsManager.shared.hapticSolve()
         withAnimation(reduceMotion ? nil : .easeInOut(duration: 2.2).delay(0.6)) { garden.show(new) }
+    }
+
+    /// False if the player left the garden while waiting.
+    private func pause(_ seconds: Double) async -> Bool {
+        try? await Task.sleep(for: .seconds(seconds))
+        return !Task.isCancelled
     }
 
     private func choose(_ s: HillSpecies) {

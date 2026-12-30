@@ -19,6 +19,8 @@ final class StoreManager {
     private(set) var hasFullAccess = false
     private(set) var isLoading = false
     private(set) var errorMessage: String?
+    /// Good news or neutral news, such as a purchase waiting for a parent.
+    private(set) var notice: String?
 
     private let productID = "com.puzzlegarden.fullaccess"
     private(set) var product: Product?
@@ -30,7 +32,7 @@ final class StoreManager {
     private init() {
         transactionListener = listenForTransactions()
         Task {
-            await refreshEntitlements()
+            await checkOwnership()
             await loadProduct()
         }
     }
@@ -66,6 +68,7 @@ final class StoreManager {
         }
         isLoading = true
         errorMessage = nil
+        notice = nil
         defer { isLoading = false }
         do {
             let result = try await product.purchase()
@@ -74,7 +77,9 @@ final class StoreManager {
                 let transaction = try checkVerified(verification)
                 await transaction.finish()
                 hasFullAccess = true
-            case .pending, .userCancelled:
+            case .pending:
+                notice = "Waiting for approval. Full Access unlocks by itself once it's approved."
+            case .userCancelled:
                 break
             @unknown default:
                 break
@@ -86,16 +91,33 @@ final class StoreManager {
 
     // MARK: - Restore
 
-    func restore() async {
+    enum RestoreResult: Equatable {
+        case restored, nothingFound, cancelled, failed(String)
+        /// Nil when there's nothing worth saying.
+        var message: String? {
+            switch self {
+            case .restored:        return "Full Access is unlocked. Enjoy."
+            case .nothingFound:    return "There's no Full Access purchase on this Apple Account. If you bought it with another one, sign in to that in Settings and try again."
+            case .cancelled:       return nil
+            case .failed(let why): return why
+            }
+        }
+    }
+
+    @discardableResult
+    func restore() async -> RestoreResult {
         isLoading = true
         errorMessage = nil
         defer { isLoading = false }
         do {
             try await AppStore.sync()
-            await refreshEntitlements()
+        } catch StoreKitError.userCancelled {
+            return .cancelled
         } catch {
-            errorMessage = error.localizedDescription
+            return .failed(error.localizedDescription)
         }
+        await checkOwnership()
+        return hasFullAccess ? .restored : .nothingFound
     }
 
     // MARK: - Internal
@@ -126,13 +148,18 @@ final class StoreManager {
     /// Public so redemption UI can re-check after the offer-code sheet closes.
     /// (The Transaction.updates listener usually catches it first; this is a belt-and-braces sync.)
     func refreshEntitlements() async {
+        if await owned() { hasFullAccess = true }
+    }
+
+    /// The full check: also locks again after a refund. Only for moments when nothing is being
+    /// bought, since a purchase takes a moment to appear here.
+    private func checkOwnership() async { hasFullAccess = await owned() }
+
+    private func owned() async -> Bool {
         for await result in Transaction.currentEntitlements {
-            if case .verified(let transaction) = result,
-               transaction.productID == productID {
-                hasFullAccess = true
-                return
-            }
+            if case .verified(let t) = result, t.productID == productID, t.revocationDate == nil { return true }
         }
+        return false
     }
 
     private func checkVerified<T>(_ result: VerificationResult<T>) throws -> T {
@@ -149,7 +176,9 @@ final class StoreManager {
                 if case .verified(let transaction) = result,
                    transaction.productID == self.productID {
                     await transaction.finish()
-                    await MainActor.run { self.hasFullAccess = true }
+                    // A refund arrives here too, and locks it again.
+                    if transaction.revocationDate == nil { await MainActor.run { self.hasFullAccess = true } }
+                    else { await self.checkOwnership() }
                 }
             }
         }

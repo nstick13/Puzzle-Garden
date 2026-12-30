@@ -50,7 +50,7 @@ struct DailyResult: Codable {
 
 // MARK: - Persistent store (JSON file)
 
-private struct PlayerDataStore: Codable {
+struct PlayerDataStore: Codable {
     var schemaVersion: Int = 1
     var stats: PlayerStats = PlayerStats()
     /// Legacy v1 collection. Still written for one version as a rollback safety net.
@@ -165,30 +165,30 @@ enum PlantEmoji {
 final class PlayerData {
     static let shared = PlayerData()
 
-    private(set) var stats: PlayerStats
-    private(set) var garden: [Plant]
+    private(set) var stats: PlayerStats = PlayerStats()
+    private(set) var garden: [Plant] = []
     /// v2 collections, keyed by package id. Garden lives at `GardenPackage.packageID`.
-    private(set) var collections: [String: [CollectibleSet]]
-    private(set) var dailyHistory: [String: DailyResult]
+    private(set) var collections: [String: [CollectibleSet]] = [:]
+    private(set) var dailyHistory: [String: DailyResult] = [:]
     private var lastPlayedDate: String?
     private var lastGrowthDate: String?
     private var lastTendedDate: String?
-    private(set) var celebratedSetIDs: Set<String>
-    private(set) var decorItems: [DecorItem]
+    private(set) var celebratedSetIDs: Set<String> = []
+    private(set) var decorItems: [DecorItem] = []
 
     // Watering-can pacing (persisted).
     private var wateringDate: String?
-    private(set) var winsToday: Int
-    private(set) var meterFill: Int
-    private(set) var meterGoal: Int
-    private var rareGuaranteed: Bool
+    private(set) var winsToday: Int = 0
+    private(set) var meterFill: Int = 0
+    private(set) var meterGoal: Int = 3
+    private var rareGuaranteed: Bool = false
 
     // Morning watering ritual (persisted).
-    private(set) var waterCanReady: Bool
+    private(set) var waterCanReady: Bool = false
     private var lastWateredDate: String?
 
     /// v3: what has grown on the paper hill.
-    private(set) var hill: HillProgress
+    private(set) var hill: HillProgress = HillProgress()
     /// What the most recent win did for the hill. Session-only; read by the win screen.
     private(set) var lastOutcome: HillProgress.Outcome?
 
@@ -207,12 +207,70 @@ final class PlayerData {
 
     private static let gardenColumns = 6
 
-    private init() {
-        var store = Self.load()
+    // MARK: - Loading and saving
+
+    /// Something the player should hear about. Shown once by `ContentView`, then cleared.
+    enum SaveProblem {
+        case notSaved, usedBackup, startedOver
+        var title: String {
+            switch self {
+            case .notSaved:    return "Your garden isn't saved yet"
+            case .usedBackup:  return "We found your garden's spare copy"
+            case .startedOver: return "Your garden couldn't be opened"
+            }
+        }
+        var message: String {
+            switch self {
+            case .notSaved:    return "Your iPhone or iPad may be out of storage. Free up a little space and come back to Puzzle Garden, and it will try again."
+            case .usedBackup:  return "The saved file was damaged, so this is your garden from the last time it opened properly. Your most recent wins may be missing."
+            case .startedOver: return "The saved file was damaged, so you're starting with a new hill. The old file has been kept on this device and nothing will write over it."
+            }
+        }
+    }
+    var saveProblem: SaveProblem?
+
+    private let file: SaveFile<PlayerDataStore>
+    /// The save is there but can't be opened yet, so nothing may be written.
+    private var isLocked = false
+    private var hasUnsavedChanges = false
+
+    private convenience init() {
+        self.init(folder: FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0])
+    }
+
+    /// Tests pass a folder of their own.
+    init(folder: URL) {
+        file = SaveFile(folder: folder)
+        load()
+    }
+
+    private func load() {
+        isLocked = false
+        switch file.load() {
+        case .none:                  take(PlayerDataStore())
+        case .good(let store):
+            // The last chance to keep a 2.x garden exactly as it was.
+            if store.hill == nil { file.keepCopy(named: "player_data.before-3.0.json") }
+            take(store)
+        case .fromBackup(let store): take(store); saveProblem = .usedBackup; save()
+        case .damaged:               take(PlayerDataStore()); saveProblem = .startedOver
+        case .unreadable:            isLocked = true
+        }
+    }
+
+    /// The app came to the front: try again at anything that didn't work before.
+    func wake() {
+        if isLocked { load() }
+        if hasUnsavedChanges { save() }
+    }
+
+    private func take(_ loaded: PlayerDataStore) {
+        var store = loaded
         Self.migrateIfNeeded(&store)
         Self.refreshBedNames(&store)
         Self.replaceRetiredAssets(&store)
         Self.migrateLegacyArt(&store)
+        Self.normalizeDates(&store)
         stats = store.stats
         garden = store.garden
         collections = store.collections
@@ -236,6 +294,21 @@ final class PlayerData {
         advanceGrowthIfNeeded()
         // Beds that bloomed via that growth (or an app update) may owe décor.
         reconcileDecorAwards()
+        // An upgraded garden is saved straight away, whatever else happens today.
+        if loaded.hill == nil { save() }
+    }
+
+    /// Dates used to be written in the phone's own numerals. Rewrite any that weren't 0-9.
+    private static func normalizeDates(_ store: inout PlayerDataStore) {
+        func plain(_ s: String) -> String { String(s.map { $0.wholeNumberValue.map { Character(String($0)) } ?? $0 }) }
+        store.lastPlayedDate = store.lastPlayedDate.map(plain)
+        store.lastGrowthDate = store.lastGrowthDate.map(plain)
+        store.lastTendedDate = store.lastTendedDate.map(plain)
+        store.wateringDate = store.wateringDate.map(plain)
+        store.lastWateredDate = store.lastWateredDate.map(plain)
+        store.dailyHistory = Dictionary(store.dailyHistory.map { key, day in
+            var day = day; day.date = plain(day.date); return (plain(key), day)
+        }, uniquingKeysWith: { first, _ in first })
     }
 
     /// Record that a bed's bloom celebration has played (fires once per bed).
@@ -272,22 +345,24 @@ final class PlayerData {
 
     // MARK: - Record a solve
 
-    func recordSolve(difficulty: GridSize, solveTime: TimeInterval, isDaily: Bool,
+    /// `dailyDate` is the day a daily belongs to, nil for Free Play. A daily finished after
+    /// midnight still counts for its own day, and leaves the new day's puzzle to be played.
+    func recordSolve(difficulty: GridSize, solveTime: TimeInterval, dailyDate: String?,
                      species: HillSpecies, flawless: Bool = false, thorns: Bool = false) {
         let today = Self.todayString()
 
-        if isDaily {
-            // Replaying today's puzzle is fine, but it earns nothing twice.
-            guard dailyHistory[today] == nil else {
+        if let dailyDate {
+            // Replaying a daily is fine, but it earns nothing twice.
+            guard dailyHistory[dailyDate] == nil else {
                 lastOutcome = nil
                 lastSolveWasPersonalBest = false
                 lastSolveWasFlawless = false
                 return
             }
-            dailyHistory[today] = DailyResult(
-                date: today, gridSize: difficulty, solveTime: solveTime, completed: true
+            dailyHistory[dailyDate] = DailyResult(
+                date: dailyDate, gridSize: difficulty, solveTime: solveTime, completed: true
             )
-            updateStreak(today: today)
+            updateStreak(for: dailyDate)
         }
 
         stats.totalSolved += 1
@@ -449,7 +524,9 @@ final class PlayerData {
 
     // MARK: - Streak logic
 
-    private func updateStreak(today: String) {
+    private func updateStreak(for today: String) {
+        // Never step back: a late finish can't undo a newer day.
+        if let last = lastPlayedDate, last > today { return }
         let cal = Calendar(identifier: .gregorian)
         let fmt = Self.dateFormatter()
 
@@ -768,18 +845,6 @@ final class PlayerData {
 
     // MARK: - Persistence
 
-    private static func fileURL() -> URL {
-        let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
-        return docs.appendingPathComponent("player_data.json")
-    }
-
-    private static func load() -> PlayerDataStore {
-        guard let data = try? Data(contentsOf: fileURL()),
-              let store = try? JSONDecoder().decode(PlayerDataStore.self, from: data)
-        else { return PlayerDataStore() }
-        return store
-    }
-
     private func save() {
         var store = PlayerDataStore()
         store.schemaVersion = 2
@@ -800,8 +865,15 @@ final class PlayerData {
         store.waterCanReady = waterCanReady
         store.lastWateredDate = lastWateredDate
         store.hill = hill
-        guard let data = try? JSONEncoder().encode(store) else { return }
-        try? data.write(to: Self.fileURL(), options: .atomic)
+        guard !isLocked else { hasUnsavedChanges = true; saveProblem = .notSaved; return }
+        do {
+            try file.save(store)
+            hasUnsavedChanges = false
+            if saveProblem == .notSaved { saveProblem = nil }
+        } catch {
+            hasUnsavedChanges = true
+            saveProblem = .notSaved
+        }
     }
 
     // MARK: - Date helpers
@@ -812,6 +884,7 @@ final class PlayerData {
 
     static func dateFormatter() -> DateFormatter {
         let fmt = DateFormatter()
+        fmt.locale = Locale(identifier: "en_US_POSIX")   // always 0-9, whatever the phone's language
         fmt.dateFormat = "yyyy-MM-dd"
         fmt.calendar = Calendar(identifier: .gregorian)
         fmt.timeZone = .current

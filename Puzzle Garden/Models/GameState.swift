@@ -27,13 +27,11 @@ final class GameSession {
     private var free: GameState?
     /// Which of the two was played last.
     private(set) var isDaily = false
-    /// The calendar day the daily was started, so yesterday's is never resumed as today's.
-    private var dailyDate: String?
-
     var game: GameState? { isDaily ? daily : free }
 
+    /// Yesterday's is never resumed as today's.
     var pausedDaily: GameState? {
-        guard let daily, !daily.isSolved, dailyDate == PlayerData.todayString() else { return nil }
+        guard let daily, !daily.isSolved, daily.dailyDate == PlayerData.todayString() else { return nil }
         return daily
     }
     var pausedFree: GameState? { free.flatMap { $0.isSolved ? nil : $0 } }
@@ -51,24 +49,29 @@ final class GameSession {
     }
 
     /// Begin a fresh board, replacing any earlier one of the same kind.
-    func start(puzzle: Puzzle, isDaily: Bool, species: HillSpecies) -> GameState {
+    /// `dailyDate` is the day a daily is for, nil for Free Play.
+    func start(puzzle: Puzzle, dailyDate: String?, species: HillSpecies) -> GameState {
         game?.stopTimer()
-        let g = GameState(puzzle: puzzle, species: species)
-        self.isDaily = isDaily
-        if isDaily { daily = g; dailyDate = PlayerData.todayString() } else { free = g }
+        let g = GameState(puzzle: puzzle, species: species, dailyDate: dailyDate)
+        isDaily = g.isDaily
+        if isDaily { daily = g } else { free = g }
         return g
     }
 
-    /// Swap in a new game mid-session ("Next Puzzle" in Free Play).
-    func replace(_ g: GameState) {
-        game?.stopTimer()
-        if isDaily { daily = g } else { free = g }
+    /// Swap the board being played for a new one ("Next puzzle" in Free Play). Refuses if that
+    /// board is no longer the one in play, because the player left while the new one was made.
+    func replace(_ old: GameState, with new: GameState) -> Bool {
+        guard game === old, !old.isDaily, !new.isDaily else { return false }
+        old.stopTimer()
+        free = new
+        return true
     }
 
     /// The board is finished with (won and dismissed). Anything else paused stays paused.
-    func end() {
-        game?.stopTimer()
-        if isDaily { daily = nil } else { free = nil }
+    func end(_ g: GameState) {
+        g.stopTimer()
+        if daily === g { daily = nil }
+        if free === g { free = nil }
     }
 }
 
@@ -77,6 +80,9 @@ final class GameState: Identifiable, Hashable {
     let puzzle: Puzzle
     /// Who this puzzle is played for: the one flower on the board, and the patch a win grows.
     let species: HillSpecies
+    /// The day a daily is for, nil for Free Play.
+    let dailyDate: String?
+    var isDaily: Bool { dailyDate != nil }
     var cellStates: [[CellState]]
     var conflicts: Set<CellCoord> = []
     var isSolved = false
@@ -92,9 +98,10 @@ final class GameState: Identifiable, Hashable {
 
     private var timer: Timer?
 
-    init(puzzle: Puzzle, species: HillSpecies = .marigold) {
+    init(puzzle: Puzzle, species: HillSpecies = .marigold, dailyDate: String? = nil) {
         self.puzzle = puzzle
         self.species = species
+        self.dailyDate = dailyDate
         cellStates = Array(
             repeating: Array(repeating: .empty, count: puzzle.size),
             count: puzzle.size

@@ -6,6 +6,7 @@ enum AppLinks {
     /// App Store download link, appended to every share.
     /// Numeric Apple ID from App Store Connect (App Information → "Apple ID").
     static let appStore = URL(string: "https://apps.apple.com/app/id6782384068")!
+    static let privacy = URL(string: "https://nstick13.github.io/Puzzle-Garden/privacy.html")!
 }
 
 // MARK: - Share card view

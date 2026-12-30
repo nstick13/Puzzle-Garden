@@ -6,6 +6,7 @@ struct PaywallView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private let store = StoreManager.shared
     @State private var isRestoring = false
+    @State private var restoreMessage: String?
     @State private var showRedeemSheet = false
     @ScaledMetric private var scaledIcon: CGFloat = 28
     private var iconWidth: CGFloat { min(scaledIcon, 52) }
@@ -48,6 +49,7 @@ struct PaywallView: View {
             // onChange above dismisses. Sync entitlements as a fallback.
             Task { await store.refreshEntitlements() }
         }
+        .restoreAlert($restoreMessage)
         .overlay(alignment: .topTrailing) {
             Button { dismiss() } label: { PaperIcon(systemName: "xmark") }
                 .accessibilityLabel("Close")
@@ -131,6 +133,12 @@ struct PaywallView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
 
+            if let notice = store.notice {
+                Text(notice).font(Paper.text(.footnote)).foregroundStyle(Paper.ink)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
             Button { Task { await store.purchase() } } label: {
                 if store.isLoading { ProgressView().tint(Paper.cream) }
                 else { Text("Get Full Access for \(store.priceString)") }
@@ -142,6 +150,9 @@ struct PaywallView: View {
                 HStack(spacing: 10) { restoreButton; redeemButton }
                 VStack(spacing: 10) { restoreButton; redeemButton }
             }
+            Link("Privacy Policy", destination: AppLinks.privacy)
+                .font(Paper.text(.footnote)).foregroundStyle(Paper.inkSoft).underline()
+                .frame(minHeight: 44)
         }
     }
 
@@ -149,7 +160,7 @@ struct PaywallView: View {
         Button {
             isRestoring = true
             Task {
-                await store.restore()
+                restoreMessage = await store.restore().message
                 isRestoring = false
                 if store.hasFullAccess { dismiss() }
             }
@@ -166,6 +177,16 @@ struct PaywallView: View {
             Text("Redeem Code").font(Paper.label(.subheadline)).lineLimit(1).fixedSize()
         }
         .buttonStyle(.paper(.quiet, seed: 12))
+    }
+}
+
+extension View {
+    /// Says how a restore went, on whichever screen it was asked for.
+    func restoreAlert(_ message: Binding<String?>) -> some View {
+        alert("Restore Purchase", isPresented: Binding(get: { message.wrappedValue != nil }, set: { if !$0 { message.wrappedValue = nil } }),
+              presenting: message.wrappedValue) { _ in
+            Button("OK", role: .cancel) {}
+        } message: { Text($0) }
     }
 }
 

@@ -9,6 +9,7 @@ struct SettingsView: View {
 
     private let store = StoreManager.shared
     @State private var showRedeemSheet = false
+    @State private var restoreMessage: String?
     @ScaledMetric private var iconWidth: CGFloat = 26
 
     var body: some View {
@@ -41,7 +42,7 @@ struct SettingsView: View {
                         row("Full Access unlocked", "checkmark.seal.fill")
                     } else {
                         Button { showRedeemSheet = true } label: { row("Redeem Code", "giftcard.fill") }
-                        Button { Task { await store.restore() } } label: { row("Restore Purchase", "arrow.clockwise") }
+                        Button { Task { restoreMessage = await store.restore().message } } label: { row("Restore Purchase", "arrow.clockwise") }
                     }
                 } header: {
                     header("Purchases")
@@ -53,6 +54,7 @@ struct SettingsView: View {
                 .listRowBackground(card)
 
                 Section {
+                    Link(destination: AppLinks.privacy) { row("Privacy Policy", "hand.raised.fill") }
                     LabeledContent {
                         Text(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0")
                             .foregroundStyle(Paper.inkSoft)
@@ -71,6 +73,7 @@ struct SettingsView: View {
         .navigationTitle("Settings")
         .toolbar(.hidden, for: .navigationBar)   // the title is cut from card instead
         .font(Paper.text(.body))
+        .restoreAlert($restoreMessage)
         .offerCodeRedemption(isPresented: $showRedeemSheet) { _ in
             // The Transaction.updates listener flips hasFullAccess on success;
             // sync entitlements anyway in case the sheet finished before the update landed.

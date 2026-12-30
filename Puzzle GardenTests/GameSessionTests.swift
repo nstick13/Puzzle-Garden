@@ -8,21 +8,21 @@ struct GameSessionTests {
 
     @Test func dailyAndFreePlayBothStayPaused() throws {
         let s = GameSession(), p = try puzzle()
-        let free = s.start(puzzle: p, isDaily: false, species: .rose)
-        let daily = s.start(puzzle: p, isDaily: true, species: .tulip)
+        let free = s.start(puzzle: p, dailyDate: nil, species: .rose)
+        let daily = s.start(puzzle: p, dailyDate: PlayerData.todayString(), species: .tulip)
         #expect(s.resumable === daily && s.resumableIsDaily)
-        s.end()
+        s.end(daily)
         #expect(s.resumable === free && !s.resumableIsDaily)
         #expect(s.resume(daily: false) === free)
         #expect(!s.isDaily)
-        s.end()
+        s.end(free)
         #expect(s.resumable == nil)
     }
 
     @Test func aPausedDailyWaitsBehindFreePlay() throws {
         let s = GameSession(), p = try puzzle()
-        let daily = s.start(puzzle: p, isDaily: true, species: .tulip)
-        let free = s.start(puzzle: p, isDaily: false, species: .rose)
+        let daily = s.start(puzzle: p, dailyDate: PlayerData.todayString(), species: .tulip)
+        let free = s.start(puzzle: p, dailyDate: nil, species: .rose)
         #expect(s.resumable === free)
         #expect(s.resume(daily: true) === daily && s.isDaily)
         #expect(s.pausedFree === free)

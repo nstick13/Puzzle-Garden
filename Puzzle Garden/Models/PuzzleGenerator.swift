@@ -297,14 +297,7 @@ struct SeededRNG: RandomNumberGenerator {
 // MARK: - Daily puzzle seed helper
 
 enum DailyPuzzleManager {
-    /// Produces the same seed for every call on the same calendar day (device locale-independent).
-    static func todaySeed() -> UInt64 {
-        let cal  = Calendar(identifier: .gregorian)
-        let now  = Date()
-        let year = UInt64(cal.component(.year,  from: now))
-        let mon  = UInt64(cal.component(.month, from: now))
-        let day  = UInt64(cal.component(.day,   from: now))
-        // Simple, collision-free encoding
-        return year &* 10_000 &+ mon &* 100 &+ day
-    }
+    /// The same puzzle for everyone on a calendar day, given as "yyyy-MM-dd".
+    static func seed(for date: String) -> UInt64 { UInt64(date.filter(\.isNumber)) ?? 0 }
+    static func todaySeed() -> UInt64 { seed(for: PlayerData.todayString()) }
 }

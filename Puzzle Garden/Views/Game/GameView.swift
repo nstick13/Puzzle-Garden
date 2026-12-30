@@ -12,6 +12,8 @@ struct GameView: View {
     @State private var showWinCard = false
     @State private var confirmClear = false
     @State private var showPaywall = false
+    @State private var nextFailed = false
+    @Environment(\.scenePhase) private var scenePhase
     @AppStorage("showRules") private var showRules = true
     /// Grid size for the next Free Play puzzle, shared with the garden's flower cards.
     @AppStorage("freePlaySize") private var nextSize: GridSize = .five
@@ -28,14 +30,13 @@ struct GameView: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     private let store = StoreManager.shared
 
-    let isDaily: Bool
+    private var isDaily: Bool { game.isDaily }
     var playerData: PlayerData
 
     /// Takes an existing GameState (owned by `GameSession`) so an in-progress board
     /// survives leaving the screen and can be resumed from Home.
-    init(game: GameState, isDaily: Bool = false, playerData: PlayerData) {
+    init(game: GameState, playerData: PlayerData) {
         _game = State(initialValue: game)
-        self.isDaily = isDaily
         self.playerData = playerData
     }
 
@@ -75,6 +76,16 @@ struct GameView: View {
             game.startTimer()
         }
         .onDisappear { game.stopTimer() }
+        // Only time spent looking at the board counts.
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { game.startTimer() } else { game.stopTimer() }
+        }
+        .alert("That board didn't work out", isPresented: $nextFailed) {
+            Button("Try again") { loadNextPuzzle() }
+            Button("Not now", role: .cancel) {}
+        } message: {
+            Text("We couldn't make a puzzle this time. It's rare, and trying again usually does it.")
+        }
         .task(id: game.showWin) {
             guard game.showWin else { return }
             shareImage = ShareCardView(puzzle: game.puzzle, elapsedSeconds: game.elapsedSeconds, isDaily: isDaily, species: game.species).rendered()
@@ -286,18 +297,18 @@ struct GameView: View {
     /// Wires a game's fire-once win callback. Captures the specific instance (not the `@State`)
     /// so it stays correct after `startGame` swaps in a new game. See gotcha #2 in HANDOFF.
     private func wireWin(_ g: GameState) {
-        g.onWin = { [weak g, isDaily, playerData] in
+        g.onWin = { [weak g, playerData] in
             guard let g else { return }
             playerData.recordSolve(
                 difficulty: g.puzzle.difficulty,
                 solveTime: TimeInterval(g.elapsedSeconds),
-                isDaily: isDaily,
+                dailyDate: g.dailyDate,
                 species: g.species,
                 flawless: g.mistakes == 0,
                 // "Solved in Thorns" = the mode was on at the moment of the win.
                 thorns: UserDefaults.standard.bool(forKey: "hardMode")
             )
-            if !isDaily { StoreManager.shared.recordFreePlaySolve() }
+            if !g.isDaily { StoreManager.shared.recordFreePlaySolve() }
             SoundManager.shared.playSolve()
             HapticsManager.shared.hapticSolve()
         }
@@ -309,7 +320,7 @@ struct GameView: View {
     }
 
     private func leave() {
-        GameSession.shared.end()
+        GameSession.shared.end(game)
         dismiss()
     }
 
@@ -317,11 +328,12 @@ struct GameView: View {
     /// no trip back to Home.
     private func startGame(with puzzle: Puzzle, for species: HillSpecies) {
         let next = GameState(puzzle: puzzle, species: species)
+        // False if they left while it was being made. Then it's nobody's puzzle.
+        guard GameSession.shared.replace(game, with: next) else { return }
         wireWin(next)
         shareImage = nil
         showWinCard = false
         game = next
-        GameSession.shared.replace(next)   // keep Home's Resume pointing at the live board
         game.startTimer()
     }
 
@@ -338,11 +350,11 @@ struct GameView: View {
         let species = hill.patch(game.species).isFull ? hill.neediest : game.species
         isLoadingNext = true
         Task.detached(priority: .userInitiated) {
-            let seed = UInt64(Date().timeIntervalSince1970 * 1000)
-            let puzzle = PuzzleGenerator.generate(difficulty: difficulty, seed: seed)
+            let puzzle = GameLauncher.board(size: difficulty, seed: GameLauncher.freshSeed())
             await MainActor.run {
                 isLoadingNext = false
                 if let puzzle { startGame(with: puzzle, for: species) }
+                else if GameSession.shared.game === game { nextFailed = true }
             }
         }
     }
